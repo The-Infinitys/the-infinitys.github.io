@@ -3,35 +3,13 @@
 @property --accent-hue {
   syntax: "<number>";
   initial-value: 190;
-  inherits: false; /* true→false: 継承コストを削減。使う要素側でvar()参照すれば問題なし */
-}
-
-@keyframes hue-rotate {
-  from {
-    --accent-hue: 0;
-  }
-  to {
-    --accent-hue: 360;
-  }
+  inherits: false;
 }
 
 :root {
-  /* ベースカラー */
   --background: #ffffff;
   --foreground: #000000;
-  /* 動的アクセント（初期値は静的。アニメーションは.hue-scopeで行う） */
-  --accent-hue: 190;
   --accent: lch(60% 100% var(--accent-hue));
-  will-change: --accent-hue;
-  animation: hue-rotate 60s linear infinite;
-}
-
-/* 🔧 アニメーションはこのクラスを付けた要素（例: <body>）だけに限定 */
-.hue-scope {
-  contain: style;
-  /* ブラウザに「この要素は変化する」と事前伝達し、合成レイヤーを最適化 */
-  will-change: --accent-hue;
-  animation: hue-rotate 60s linear infinite;
 }
 
 @media (prefers-color-scheme: dark) {
