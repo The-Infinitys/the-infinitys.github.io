@@ -12,24 +12,24 @@
     "generate-types": "wrangler types"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^14.2.0",
-    "@astrojs/mdx": "^7.0.5",
-    "@astrojs/react": "^6.0.2",
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.4",
-    "astro": "^7.2.0",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "wrangler": "^4.120.1"
+    "@astrojs/cloudflare": "^14.4.11",
+    "@astrojs/mdx": "^7.0.8",
+    "@astrojs/react": "^6.0.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "astro": "^7.5.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "wrangler": "^4.177.0"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.3.3",
-    "@types/node": "^26.2.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
     "oxfmt": "^0.56.0",
-    "oxlint": "^1.78.0",
+    "oxlint": "^1.100.0",
     "posthtml": "^0.16.7",
-    "serve": "^14.2.6",
-    "tailwindcss": "^4.3.3"
+    "serve": "^14.2.8",
+    "tailwindcss": "^4.3.5"
   },
   "engines": {
     "node": ">=22.12.0"
