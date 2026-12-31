@@ -1,0 +1,47 @@
+---
+import MusicPlayer from "@/components/MusicPlayer.astro";
+import { getAllMusics } from "@/pages/[lang]/musics/index.astro";
+import { getStaticPaths as getLangPaths } from "@/pages/[lang]/index.astro";
+import Layout from "@/layouts/Layout.astro";
+
+export async function getStaticPaths() {
+    // 上位の [lang]/index.astro から定義済みの全言語パラメータを自動取得
+    const langPaths = await getLangPaths();
+    const paths = [];
+
+    for (const { params } of langPaths) {
+        const lang = params.lang;
+        const items = await getAllMusics(lang);
+
+        for (const item of items) {
+            paths.push({
+                params: {
+                    lang,
+                    year: item.computed.year,
+                    month: item.computed.month,
+                    day: item.computed.day,
+                    id: item.computed.slug,
+                },
+                props: { track: item },
+            });
+        }
+    }
+
+    return paths;
+}
+
+const { track } = Astro.props;
+const lang = Astro.currentLocale || "en";
+---
+
+<Layout>
+    <div class="mb-6">
+        <a
+            href={`/${lang}/musics/`}
+            class="text-sm opacity-70 hover:opacity-100"
+        >
+            ← Back to Musics
+        </a>
+    </div>
+    <MusicPlayer track={track} />
+</Layout>

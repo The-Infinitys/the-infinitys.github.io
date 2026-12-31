@@ -3,12 +3,10 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
+    "dev": "bunx --bun astro dev",
+    "build": "bunx --bun astro build",
     "preview": "astro build && serve dist/client -l 4321",
-    "astro": "astro",
-    "lint": "oxlint --deny-warnings --import-plugin --fix",
-    "format": "oxfmt --write .",
+    "astro": "bunx --bun astro",
     "generate-types": "wrangler types"
   },
   "dependencies": {
@@ -24,6 +22,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
     "oxfmt": "^0.56.0",
     "oxlint": "^1.100.0",

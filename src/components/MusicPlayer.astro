@@ -1,0 +1,45 @@
+---
+import type { EnrichedMusic } from "@/pages/[lang]/musics/index.astro";
+import { Image } from "astro:assets";
+import AudioPlayer, { type PlayerTrack } from "@/components/AudioPlayer";
+
+interface Props {
+    track: EnrichedMusic;
+    playlist?: PlayerTrack[];
+    prevHref?: string;
+    nextHref?: string;
+}
+
+const { track, playlist = [], prevHref, nextHref } = Astro.props;
+
+const currentTrack: PlayerTrack = {
+    slug: track.computed.slug,
+    title: track.computed.title,
+    description: track.computed.description,
+    date: `${track.computed.year}/${track.computed.month}/${track.computed.day}`,
+    bpm: track.data.bpm,
+    key: track.data.key,
+    mp3: track.data.audio.mp3,
+    flac: track.data.audio.flac,
+};
+---
+
+<AudioPlayer
+    client:load
+    initialTrack={currentTrack}
+    playlist={playlist}
+    prevHref={prevHref}
+    nextHref={nextHref}
+>
+    {track.computed.coverImage ? (
+        <Image
+            src={track.computed.coverImage}
+            alt={track.computed.title}
+            class="h-full w-full object-cover"
+        />
+    ) : (
+        <div class="flex h-full w-full items-center justify-center text-xs text-neutral-500">
+            No Cover
+        </div>
+    )}
+</AudioPlayer>

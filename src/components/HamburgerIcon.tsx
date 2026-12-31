@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 
 interface HamburgerIconProps {
   id?: string;
@@ -17,13 +17,8 @@ export const HamburgerIcon = ({
   className: reactClass,
 }: HamburgerIconProps) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [isMounted, setIsMounted] = useState(false);
 
   const combinedClass = astroClass || reactClass || "";
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
 
   const toggle = () => {
     const newState = !isOpen;
@@ -32,7 +27,6 @@ export const HamburgerIcon = ({
   };
 
   // 2. 共通のSVG内部のデザイン・アニメーションを子コンポーネントとして定義
-  // (isMountedがfalseの時は、強制的に isOpen=false / 動的アニメーションなしの状態で描画する)
   const renderSvgContent = (activeOpen: boolean, animated: boolean) => {
     const strokeWidth = activeOpen ? "4" : "6";
     const skewClass = activeOpen ? "skew-x-0" : "skew-x-[-15deg]";
@@ -84,18 +78,8 @@ export const HamburgerIcon = ({
     );
   };
 
-  // 3. マウント前（SSR時）：常に「閉じている」かつ「最初から線が出ている静止状態」
-  if (!isMounted) {
-    return (
-      <div id={id} className={combinedClass}>
-        <button type="button" aria-label="メニューを開く" aria-expanded="false">
-          {renderSvgContent(false, false)}
-        </button>
-      </div>
-    );
-  }
-
-  // 4. マウント後：現在の状態（isOpen）に応じて動的レンダリング（アニメーション有効）
+  // マウントチェックを削除し、直接メインのレンダリングを返す。
+  // SSR時も isOpen=false なので、「閉じている」状態が正しく描画される。
   return (
     <div id={id} className={combinedClass}>
       <button

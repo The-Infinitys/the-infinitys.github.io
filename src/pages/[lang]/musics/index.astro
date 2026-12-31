@@ -1,9 +1,133 @@
 ---
 import BasePageLayout from "@/layouts/BasePageLayout.astro";
+import { getCollection, type CollectionEntry } from "astro:content";
+import type { ImageMetadata } from "astro";
+import { Image } from "astro:assets";
+
 export { getStaticPaths } from "../index.astro";
+
+// --- 型定義 ---
+export interface ComputedMusicData {
+    year: string;
+    month: string;
+    day: string;
+    slug: string;
+    pubDate: Date;
+    coverImage: ImageMetadata | null;
+    title: string;
+    description: string;
+    url: string;
+}
+
+export type EnrichedMusic = CollectionEntry<"musics"> & {
+    computed: ComputedMusicData;
+};
+
+// --- 関数定義（他ページからも import して使えるよう export） ---
+export async function getAllMusics(locale: string): Promise<EnrichedMusic[]> {
+    const allImageImports = import.meta.glob<{ default: ImageMetadata }>(
+        "/src/contents/musics/**/*.{png,jpg,jpeg,webp,avif}",
+    );
+
+    const imageMap = new Map<string, ImageMetadata>();
+    for (const [path, importFn] of Object.entries(allImageImports)) {
+        const img = await importFn();
+        imageMap.set(path, img.default);
+    }
+
+    const rawMusics = await getCollection("musics");
+
+    return rawMusics
+        .map((entry) => {
+            // entry.id は "2026/12/31/beyond/meta" の形式
+            const [year, month, day, folderSlug] = entry.id.split("/");
+
+            const prefix = `/src/contents/musics/${year}/${month}/${day}/${folderSlug}/cover.`;
+            const coverImage =
+                Array.from(imageMap.entries()).find(([path]) =>
+                    path.startsWith(prefix),
+                )?.[1] || null;
+
+            const title =
+                entry.data.title[locale] ??
+                entry.data.title.en ??
+                Object.values(entry.data.title)[0] ??
+                folderSlug;
+
+            const description = entry.data.description
+                ? (entry.data.description[locale] ??
+                  entry.data.description.en ??
+                  Object.values(entry.data.description)[0] ??
+                  "")
+                : "";
+
+            return {
+                ...entry,
+                computed: {
+                    year,
+                    month,
+                    day,
+                    slug: folderSlug,
+                    pubDate: new Date(`${year}-${month}-${day}`),
+                    coverImage,
+                    title,
+                    description,
+                    url: `/${locale}/musics/${year}/${month}/${day}/${folderSlug}/`,
+                },
+            };
+        })
+        .sort(
+            (a: EnrichedMusic, b: EnrichedMusic) =>
+                b.computed.pubDate.getTime() - a.computed.pubDate.getTime(),
+        );
+}
+
+// --- コンポーネント処理 ---
+const locale = Astro.currentLocale || "en";
+const tracks = await getAllMusics(locale);
 ---
 
 <BasePageLayout title="Musics">
-    <h1>Musics</h1>
-    <p>in progress...</p>
+    <h1 class="text-2xl font-bold">All Musics</h1>
+    <div class="mt-8 flex flex-col gap-3">
+        {tracks.map((track) => (
+            <a
+                href={track.computed.url}
+                class="flex items-center gap-4 rounded-lg border border-gray-200/60 p-3 text-inherit no-underline transition hover:border-gray-400/80"
+            >
+                <div class="aspect-square h-14 w-14 shrink-0 overflow-hidden rounded bg-gray-100/10">
+                    {track.computed.coverImage ? (
+                        <Image
+                            src={track.computed.coverImage}
+                            alt={track.computed.title}
+                            class="h-full w-full object-cover"
+                            loading="lazy"
+                        />
+                    ) : (
+                        <div class="flex h-full w-full items-center justify-center text-[10px] text-gray-400">
+                            No Cover
+                        </div>
+                    )}
+                </div>
+
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 text-xs text-foreground/70">
+                        <time>
+                            {track.computed.year}/{track.computed.month}/
+                            {track.computed.day}
+                        </time>
+                        <span>•</span>
+                        <span class="font-mono">
+                            {track.data.bpm} BPM / {track.data.key}
+                        </span>
+                    </div>
+                    <div class="mt-0.5 truncate text-lg font-bold">
+                        {track.computed.title}
+                    </div>
+                </div>
+
+                <span class="shrink-0 pr-2 text-sm text-foreground/60">▶</span>
+            </a>
+        ))}
+    </div>
 </BasePageLayout>
