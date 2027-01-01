@@ -13,7 +13,6 @@ const isProduction = process.env.NODE_ENV === "production";
 const AUDIO_CONTENT_TYPES = new Map([
   [".mp3", "audio/mpeg"],
   [".flac", "audio/flac"],
-  [".wav", "audio/wav"],
   [".ogg", "audio/ogg"],
   [".m4a", "audio/mp4"],
 ]);
