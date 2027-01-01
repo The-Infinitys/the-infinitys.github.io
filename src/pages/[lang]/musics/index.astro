@@ -30,9 +30,9 @@ export async function getAllMusics(locale: string): Promise<EnrichedMusic[]> {
     );
 
     const imageMap = new Map<string, ImageMetadata>();
-    for (const [path, importFn] of Object.entries(allImageImports)) {
+    for (const [imgPath, importFn] of Object.entries(allImageImports)) {
         const img = await importFn();
-        imageMap.set(path, img.default);
+        imageMap.set(imgPath, img.default);
     }
 
     const rawMusics = await getCollection("musics");
@@ -40,13 +40,18 @@ export async function getAllMusics(locale: string): Promise<EnrichedMusic[]> {
     return rawMusics
         .map((entry) => {
             // entry.id は "2026/12/31/beyond/meta" の形式
-            const [year, month, day, folderSlug] = entry.id.split("/");
+            const [
+                year = "0000",
+                month = "01",
+                day = "01",
+                folderSlug = entry.id,
+            ] = entry.id.split("/");
 
             const prefix = `/src/contents/musics/${year}/${month}/${day}/${folderSlug}/cover.`;
             const coverImage =
-                Array.from(imageMap.entries()).find(([path]) =>
-                    path.startsWith(prefix),
-                )?.[1] || null;
+                Array.from(imageMap.entries()).find(([imgPath]) =>
+                    imgPath.startsWith(prefix),
+                )?.[1] ?? null;
 
             const title =
                 entry.data.title[locale] ??
@@ -83,51 +88,146 @@ export async function getAllMusics(locale: string): Promise<EnrichedMusic[]> {
 }
 
 // --- コンポーネント処理 ---
-const locale = Astro.currentLocale || "en";
+const locale = Astro.params.lang || Astro.currentLocale || "en";
 const tracks = await getAllMusics(locale);
+const featuredTrack = tracks[0];
 ---
 
 <BasePageLayout title="Musics">
-    <h1 class="text-2xl font-bold">All Musics</h1>
-    <div class="mt-8 flex flex-col gap-3">
-        {tracks.map((track) => (
-            <a
-                href={track.computed.url}
-                class="flex items-center gap-4 rounded-lg border border-gray-200/60 p-3 text-inherit no-underline transition hover:border-gray-400/80"
-            >
-                <div class="aspect-square h-14 w-14 shrink-0 overflow-hidden rounded bg-gray-100/10">
-                    {track.computed.coverImage ? (
-                        <Image
-                            src={track.computed.coverImage}
-                            alt={track.computed.title}
-                            class="h-full w-full object-cover"
-                            loading="lazy"
-                        />
-                    ) : (
-                        <div class="flex h-full w-full items-center justify-center text-[10px] text-gray-400">
-                            No Cover
-                        </div>
+    <div class="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:py-12">
+        <!-- Library Header -->
+        <section class="relative overflow-hidden rounded-3xl border border-white/10 bg-neutral-950/75 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
+            <div class="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-cyan-500/15 blur-3xl"></div>
+            <div class="pointer-events-none absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-fuchsia-500/10 blur-3xl"></div>
+
+            <div class="relative flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-[0.22em] text-cyan-300/90">
+                        Music Library
+                    </p>
+                    <h1 class="mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+                        All Musics
+                    </h1>
+                    <p class="mt-2 max-w-xl text-sm text-neutral-300/80">
+                        オリジナル楽曲のアーカイブ。ジャケットをクリックしてプレイヤーと高音質ダウンロードを開きます。
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 text-xs text-neutral-300">
+                    <span class="rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 font-mono">
+                        {tracks.length}{" "}
+                        {tracks.length === 1 ? "TRACK" : "TRACKS"}
+                    </span>
+                    {featuredTrack && (
+                        <a
+                            href={featuredTrack.computed.url}
+                            class="inline-flex items-center gap-2 rounded-full bg-cyan-400 px-4 py-1.5 font-semibold text-neutral-950 no-underline transition hover:bg-cyan-300"
+                        >
+                            <span>▶</span>
+                            <span>Latest: {featuredTrack.computed.title}</span>
+                        </a>
                     )}
                 </div>
+            </div>
+        </section>
 
-                <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-2 text-xs text-foreground/70">
-                        <time>
-                            {track.computed.year}/{track.computed.month}/
-                            {track.computed.day}
-                        </time>
-                        <span>•</span>
-                        <span class="font-mono">
-                            {track.data.bpm} BPM / {track.data.key}
-                        </span>
-                    </div>
-                    <div class="mt-0.5 truncate text-lg font-bold">
-                        {track.computed.title}
-                    </div>
+        <!-- Releases Grid (YouTube Music style) -->
+        <section class="mt-10">
+            <div class="mb-4 flex items-center justify-between">
+                <h2 class="text-sm font-semibold uppercase tracking-[0.16em] text-neutral-400">
+                    Releases
+                </h2>
+            </div>
+
+            {tracks.length === 0 ? (
+                <div class="rounded-2xl border border-white/10 bg-neutral-950/60 p-12 text-center text-sm text-neutral-400">
+                    まだ楽曲がありません。
                 </div>
+            ) : (
+                <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                    {tracks.map((track) => {
+                        const hasMp3 = Boolean(track.data.audio?.mp3);
+                        const hasFlac = Boolean(track.data.audio?.flac);
 
-                <span class="shrink-0 pr-2 text-sm text-foreground/60">▶</span>
-            </a>
-        ))}
+                        return (
+                            <a
+                                href={track.computed.url}
+                                class="group relative flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-neutral-950/75 text-inherit no-underline shadow-lg backdrop-blur-md transition duration-300 hover:-translate-y-1 hover:border-cyan-400/50 hover:shadow-cyan-500/10"
+                            >
+                                <!-- Cover Art -->
+                                <div class="relative aspect-square w-full overflow-hidden bg-neutral-900">
+                                    {track.computed.coverImage ? (
+                                        <Image
+                                            src={track.computed.coverImage}
+                                            alt={track.computed.title}
+                                            class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                                            loading="lazy"
+                                        />
+                                    ) : (
+                                        <div class="flex h-full w-full items-center justify-center text-xs text-neutral-500">
+                                            No Cover
+                                        </div>
+                                    )}
+
+                                    <!-- Hover Play Overlay -->
+                                    <div class="absolute inset-0 flex items-end justify-between bg-gradient-to-t from-neutral-950/90 via-neutral-950/20 to-transparent p-4 opacity-90 transition group-hover:opacity-100">
+                                        <div class="flex flex-wrap gap-1.5">
+                                            {hasMp3 && (
+                                                <span class="rounded-md border border-white/15 bg-black/60 px-2 py-0.5 font-mono text-[10px] text-neutral-200 backdrop-blur">
+                                                    MP3
+                                                </span>
+                                            )}
+                                            {hasFlac && (
+                                                <span class="rounded-md border border-cyan-400/35 bg-cyan-950/70 px-2 py-0.5 font-mono text-[10px] text-cyan-200 backdrop-blur">
+                                                    FLAC
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        <span class="flex h-11 w-11 items-center justify-center rounded-full bg-cyan-400 text-sm text-neutral-950 shadow-lg transition duration-300 group-hover:scale-110 group-hover:bg-cyan-300">
+                                            ▶
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <!-- Metadata -->
+                                <div class="flex flex-1 flex-col justify-between p-4">
+                                    <div>
+                                        <div class="flex items-center justify-between gap-2 text-[11px] text-neutral-400">
+                                            <time class="font-mono">
+                                                {track.computed.year}.
+                                                {track.computed.month}.
+                                                {track.computed.day}
+                                            </time>
+                                            <span class="font-mono text-cyan-300/90">
+                                                {track.data.bpm} BPM ·{" "}
+                                                {track.data.key}
+                                            </span>
+                                        </div>
+
+                                        <h3 class="mt-1.5 truncate text-lg font-bold tracking-tight text-white transition group-hover:text-cyan-300">
+                                            {track.computed.title}
+                                        </h3>
+
+                                        {track.computed.description && (
+                                            <p class="mt-1.5 line-clamp-2 text-xs leading-relaxed text-neutral-400">
+                                                {track.computed.description}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div class="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-xs text-neutral-400">
+                                        <span>Open Player</span>
+                                        <span class="transition-transform duration-300 group-hover:translate-x-1 text-cyan-300">
+                                            →
+                                        </span>
+                                    </div>
+                                </div>
+                            </a>
+                        );
+                    })}
+                </div>
+            )}
+        </section>
     </div>
 </BasePageLayout>

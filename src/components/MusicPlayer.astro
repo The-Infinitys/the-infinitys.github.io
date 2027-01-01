@@ -12,6 +12,9 @@ interface Props {
 
 const { track, playlist = [], prevHref, nextHref } = Astro.props;
 
+const mp3 = track.data.audio?.mp3?.trim() || undefined;
+const flac = track.data.audio?.flac?.trim() || undefined;
+
 const currentTrack: PlayerTrack = {
     slug: track.computed.slug,
     title: track.computed.title,
@@ -19,8 +22,8 @@ const currentTrack: PlayerTrack = {
     date: `${track.computed.year}/${track.computed.month}/${track.computed.day}`,
     bpm: track.data.bpm,
     key: track.data.key,
-    mp3: track.data.audio.mp3,
-    flac: track.data.audio.flac,
+    mp3,
+    flac,
 };
 ---
 

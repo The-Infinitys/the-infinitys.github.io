@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+@layer reset {
+  :where(*) {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+}
 @property --accent-hue {
   syntax: "<number>";
   initial-value: 190;
@@ -51,11 +58,7 @@ body {
   text-transform: uppercase;
 }
 
-:where(*) {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
+
 
 html {
   /* 🔧 overflow: overlay は非推奨・実質無効化されているため削除
