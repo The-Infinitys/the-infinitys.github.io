@@ -24,7 +24,6 @@ export async function getStaticPaths() {
             key: t.data.key,
             mp3: t.computed.audio?.mp3,
             flac: t.computed.audio?.flac,
-            wav: t.computed.audio?.wav,
             href: t.computed.url,
             coverUrl: t.computed.coverImage?.src,
         }));

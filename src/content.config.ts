@@ -63,13 +63,8 @@ const musics = defineCollection({
         const rawAudio = (meta.audio ?? {}) as Record<string, string | undefined>;
         const mp3File = rawAudio.mp3 ?? findAudioByExt(folderFiles, [".mp3"]);
         const flacFile = rawAudio.flac ?? findAudioByExt(folderFiles, [".flac"]);
-        const wavFile = rawAudio.wav ?? findAudioByExt(folderFiles, [".wav"]);
         const srcFile =
-          rawAudio.src ??
-          mp3File ??
-          flacFile ??
-          wavFile ??
-          findAudioByExt(folderFiles, [".ogg", ".m4a"]);
+          rawAudio.src ?? mp3File ?? flacFile ?? findAudioByExt(folderFiles, [".ogg", ".m4a"]);
 
         const normalizeRel = (f?: string) => (f ? `./${f.replace(/^\.\//, "")}` : undefined);
 
@@ -78,7 +73,6 @@ const musics = defineCollection({
             src: normalizeRel(srcFile),
             mp3: normalizeRel(mp3File),
             flac: normalizeRel(flacFile),
-            wav: normalizeRel(wavFile),
           }).filter(([, v]) => Boolean(v)),
         );
 

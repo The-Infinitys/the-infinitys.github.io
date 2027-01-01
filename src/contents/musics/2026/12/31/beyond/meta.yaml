@@ -7,7 +7,6 @@ description:
 bpm: 180
 key: Am
 audio:
-  src: ./audio.wav
   mp3: ./track.mp3
   flac: ./track.flac
 cover: ./cover.jpg

@@ -20,10 +20,6 @@ const flac =
     track.computed.audio?.flac?.trim() ||
     track.data.audio?.flac?.trim() ||
     undefined;
-const wav =
-    track.computed.audio?.wav?.trim() ||
-    track.data.audio?.wav?.trim() ||
-    undefined;
 
 const currentTrack: PlayerTrack = {
     slug: track.computed.slug,
@@ -34,7 +30,6 @@ const currentTrack: PlayerTrack = {
     key: track.data.key,
     mp3,
     flac,
-    wav,
     coverUrl: track.computed.coverImage?.src,
 };
 

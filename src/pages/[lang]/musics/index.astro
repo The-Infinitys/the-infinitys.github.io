@@ -11,7 +11,6 @@ export interface MusicAudio {
     src?: string;
     mp3?: string;
     flac?: string;
-    wav?: string;
 }
 
 export interface ComputedMusicData {
@@ -85,7 +84,6 @@ export async function getAllMusics(locale: string): Promise<EnrichedMusic[]> {
                         src: toAudioUrl(rawAudio.src),
                         mp3: toAudioUrl(rawAudio.mp3),
                         flac: toAudioUrl(rawAudio.flac),
-                        wav: toAudioUrl(rawAudio.wav),
                     },
                     title: loc(entry.data.title, slug),
                     description: loc(entry.data.description, ""),
@@ -203,11 +201,6 @@ const rainbowBarStyle =
                                         {track.computed.audio.flac && (
                                             <span class="music-badge-accent rounded-md px-2 py-0.5 font-mono text-[10px]">
                                                 FLAC
-                                            </span>
-                                        )}
-                                        {track.computed.audio.wav && (
-                                            <span class="music-badge-rainbow rounded-md px-2 py-0.5 font-mono text-[10px]">
-                                                WAV DL
                                             </span>
                                         )}
                                     </div>

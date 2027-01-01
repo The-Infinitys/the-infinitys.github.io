@@ -19,7 +19,6 @@ export interface PlayerTrack {
   key?: string;
   mp3?: string;
   flac?: string;
-  wav?: string;
   href?: string;
   coverUrl?: string;
 }
@@ -38,7 +37,7 @@ interface AudioPlayerProps {
 }
 
 interface AudioCandidate {
-  format: "flac" | "mp3" | "wav";
+  format: "flac" | "mp3";
   src: string;
   type: string;
 }
@@ -120,17 +119,15 @@ export default function AudioPlayer({
 
   const currentTrack = tracks[currentIndex] ?? initialTrack;
 
-  // 最優先: FLAC -> MP3 -> WAV
+  // 最優先: FLAC -> MP3
   const audioCandidates = useMemo<AudioCandidate[]>(() => {
     const list: AudioCandidate[] = [];
     const flac = currentTrack.flac?.trim();
     const mp3 = currentTrack.mp3?.trim();
-    const wav = currentTrack.wav?.trim();
     if (flac) list.push({ format: "flac", src: flac, type: "audio/flac" });
     if (mp3) list.push({ format: "mp3", src: mp3, type: "audio/mpeg" });
-    if (wav) list.push({ format: "wav", src: wav, type: "audio/wav" });
     return list;
-  }, [currentTrack.flac, currentTrack.mp3, currentTrack.wav]);
+  }, [currentTrack.flac, currentTrack.mp3]);
 
   const activeCandidate = audioCandidates[candidateIndex] ?? audioCandidates[0];
   const activeSrc = activeCandidate?.src;
@@ -415,7 +412,6 @@ export default function AudioPlayer({
   const downloads = [
     currentTrack.flac && { label: "FLAC", href: currentTrack.flac, ext: "flac" },
     currentTrack.mp3 && { label: "MP3", href: currentTrack.mp3, ext: "mp3" },
-    currentTrack.wav && { label: "WAV", href: currentTrack.wav, ext: "wav" },
   ].filter(Boolean) as { label: string; href: string; ext: string }[];
 
   const cycleVizMode = () =>
