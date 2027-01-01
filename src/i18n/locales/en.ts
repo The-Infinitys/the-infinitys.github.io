@@ -12,4 +12,7 @@ export const en: Messages = {
     nextArticle: "Next Article",
     prevArticle: "Previous Article",
   },
+  contact: {
+    description: "Please reach out to me via X or GitHub.",
+  },
 };

@@ -11,4 +11,7 @@ export type Messages = {
     nextArticle: string;
     prevArticle: string;
   };
+  contact: {
+    description: string;
+  };
 };

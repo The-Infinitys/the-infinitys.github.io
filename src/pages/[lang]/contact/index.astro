@@ -1,9 +1,51 @@
 ---
 import BasePageLayout from "@/layouts/BasePageLayout.astro";
-export { getStaticPaths } from "../index.astro";
+import XLogo from "@/assets/sns/x-logo.svg?raw";
+import GitHubLogo from "@/assets/sns/github-logo.svg?raw";
+import { locales } from "@/i18n/routing";
+import { messagesMap } from "@/i18n/locales";
+
+const lang = Astro.params.lang;
+const messages = messagesMap[lang];
+
+export async function getStaticPaths() {
+    return locales.map((locale) => ({
+        params: { lang: locale },
+    }));
+}
 ---
 
 <BasePageLayout title="Contact">
-    <h1>Hello</h1>
-    <p>The working tree is clean</p>
+    <div class="flex flex-col items-center px-4 mt-16">
+        <p class="text-foreground/70 mb-8 text-lg md:text-xl max-w-md text-center">
+            {messages.contact.description}
+        </p>
+
+        <div class="flex flex-col items-center border rounded-2xl border-accent/20 bg-background/50 backdrop-blur-md p-6 md:p-8">
+            <div class="flex flex-row items-center gap-8 md:gap-12">
+                <a
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    href="https://x.com/The_Infinity_s"
+                    aria-label="X (Twitter)"
+                    class="opacity-60 hover:opacity-100 transition-all duration-300 hover:scale-110"
+                >
+                    <div class="w-24 h-24 [&>svg]:w-full [&>svg]:h-full [&>svg]:object-contain">
+                        <Fragment set:html={XLogo} />
+                    </div>
+                </a>
+                <a
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    href="https://github.com/The_Infinitys"
+                    aria-label="GitHub"
+                    class="opacity-60 hover:opacity-100 transition-all duration-300 hover:scale-110"
+                >
+                    <div class="w-24 h-24 [&>svg]:w-full [&>svg]:h-full [&>svg]:object-contain">
+                        <Fragment set:html={GitHubLogo} />
+                    </div>
+                </a>
+            </div>
+        </div>
+    </div>
 </BasePageLayout>

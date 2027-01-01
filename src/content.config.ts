@@ -26,13 +26,6 @@ function findAudioByExt(files: string[], exts: string[]): string | undefined {
   return undefined;
 }
 
-function parseSimpleYamlMeta(filePath: string): Record<string, unknown> {
-  // 依存を増やさない最小パーサ。複雑なYAMLなら `yaml` パッケージの `parse()` に置換してください
-  const raw = fs.readFileSync(filePath, "utf-8");
-  // Astroのglobが内部でYAMLをパースできるなら、まずは自前ローダーでyamlを使うのが安全
-  return { _raw: raw };
-}
-
 const articles = defineCollection({
   loader: glob({
     pattern: "**/[^_]*.mdx",
@@ -53,36 +46,21 @@ const musics = defineCollection({
       const baseDir = path.resolve("./src/contents/musics");
       if (!fs.existsSync(baseDir)) return;
 
-      const entries: { id: string; dir: string; yamlPath: string }[] = [];
-
-      const walk = (dir: string) => {
-        for (const name of fs.readdirSync(dir, { withFileTypes: true })) {
-          const full = path.join(dir, name.name);
-          if (name.isDirectory()) {
-            walk(full);
-          } else if (name.isFile() && name.name === "meta.yaml") {
-            const relDir = path.relative(baseDir, dir);
-            const id = relDir ? relDir.split(path.sep).join("/") : "root";
-            entries.push({ id, dir, yamlPath: full });
-          }
-        }
-      };
-
-      walk(baseDir);
+      // 手動の walk 関数を廃止し、glob で meta.yaml を一発取得
+      const yamlFiles = fs.globSync("**/meta.yaml", { cwd: baseDir });
       context.store.clear();
 
-      for (const { id, dir, yamlPath } of entries) {
+      for (const relYaml of yamlFiles) {
+        const yamlPath = path.join(baseDir, relYaml);
+        const dir = path.dirname(yamlPath);
+        const relDir = path.dirname(relYaml);
+        const id = relDir === "." ? "root" : relDir.split(path.sep).join("/");
+
         const yamlText = fs.readFileSync(yamlPath, "utf-8");
         const meta = (parse(yamlText) ?? {}) as Record<string, unknown>;
         const folderFiles = fs.readdirSync(dir);
 
-        const rawAudio = (meta.audio ?? {}) as {
-          src?: string;
-          mp3?: string;
-          flac?: string;
-          wav?: string;
-        };
-
+        const rawAudio = (meta.audio ?? {}) as Record<string, string | undefined>;
         const mp3File = rawAudio.mp3 ?? findAudioByExt(folderFiles, [".mp3"]);
         const flacFile = rawAudio.flac ?? findAudioByExt(folderFiles, [".flac"]);
         const wavFile = rawAudio.wav ?? findAudioByExt(folderFiles, [".wav"]);
@@ -93,26 +71,27 @@ const musics = defineCollection({
           wavFile ??
           findAudioByExt(folderFiles, [".ogg", ".m4a"]);
 
+        const normalizeRel = (f?: string) => (f ? `./${f.replace(/^\.\//, "")}` : undefined);
+
         const audio = Object.fromEntries(
           Object.entries({
-            src: srcFile ? `./${srcFile.replace(/^\.\//, "")}` : undefined,
-            mp3: mp3File ? `./${mp3File.replace(/^\.\//, "")}` : undefined,
-            flac: flacFile ? `./${flacFile.replace(/^\.\//, "")}` : undefined,
-            wav: wavFile ? `./${wavFile.replace(/^\.\//, "")}` : undefined,
+            src: normalizeRel(srcFile),
+            mp3: normalizeRel(mp3File),
+            flac: normalizeRel(flacFile),
+            wav: normalizeRel(wavFile),
           }).filter(([, v]) => Boolean(v)),
         );
 
         const coverFile =
           typeof meta.coverImage === "string" ? meta.coverImage : findCoverFile(dir);
 
-        // filePath を src/contents/musics/... に揃えることで image() の相対解決を通す
         const relativeYamlPath = path.relative(process.cwd(), yamlPath);
 
         const parsedData = await context.parseData({
           id,
           data: {
             ...meta,
-            ...(coverFile ? { coverImage: `./${coverFile.replace(/^\.\//, "")}` } : {}),
+            ...(coverFile ? { coverImage: normalizeRel(coverFile) } : {}),
             ...(Object.keys(audio).length > 0 ? { audio } : {}),
           },
           filePath: relativeYamlPath,

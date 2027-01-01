@@ -31,7 +31,10 @@ interface AudioPlayerProps {
   nextHref?: string;
   seekStep?: number;
   defaultShowQueue?: boolean;
+  /** メインジャケット用スロット（Astro の <Image /> など） */
   children?: React.ReactNode;
+  /** キュー各曲のサムネイル用スロット（slug -> 描画済みノード） */
+  coverSlots?: Record<string, React.ReactNode>;
 }
 
 interface AudioCandidate {
@@ -79,6 +82,7 @@ export default function AudioPlayer({
   seekStep = 10,
   defaultShowQueue = true,
   children,
+  coverSlots,
 }: AudioPlayerProps) {
   const tracks = useMemo(
     () => (playlist.length > 0 ? playlist : [initialTrack]),
@@ -89,11 +93,30 @@ export default function AudioPlayer({
     const idx = tracks.findIndex((t) => t.slug === initialTrack.slug);
     return idx >= 0 ? idx : 0;
   });
+  const [candidateIndex, setCandidateIndex] = useState(0);
+  const [prevInitialSlug, setPrevInitialSlug] = useState(initialTrack.slug);
 
-  useEffect(() => {
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [displayTime, setDisplayTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [isSeeking, setIsSeeking] = useState(false);
+  const [volume, setVolume] = useState(0.9);
+  const [isMuted, setIsMuted] = useState(false);
+  const [isLoop, setIsLoop] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [vizMode, setVizMode] = useState<"circular" | "bars" | "wave">("circular");
+  const [showQueue, setShowQueue] = useState(defaultShowQueue);
+
+  if (initialTrack.slug !== prevInitialSlug) {
+    setPrevInitialSlug(initialTrack.slug);
     const idx = tracks.findIndex((t) => t.slug === initialTrack.slug);
     if (idx >= 0) setCurrentIndex(idx);
-  }, [initialTrack.slug, tracks]);
+    setCandidateIndex(0);
+    setCurrentTime(0);
+    setDisplayTime(0);
+    setDuration(0);
+  }
 
   const currentTrack = tracks[currentIndex] ?? initialTrack;
 
@@ -109,26 +132,9 @@ export default function AudioPlayer({
     return list;
   }, [currentTrack.flac, currentTrack.mp3, currentTrack.wav]);
 
-  const [candidateIndex, setCandidateIndex] = useState(0);
-
-  useEffect(() => {
-    setCandidateIndex(0);
-  }, [currentTrack.slug, audioCandidates]);
-
   const activeCandidate = audioCandidates[candidateIndex] ?? audioCandidates[0];
+  const activeSrc = activeCandidate?.src;
   const hasAudio = audioCandidates.length > 0;
-
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [displayTime, setDisplayTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [isSeeking, setIsSeeking] = useState(false);
-  const [volume, setVolume] = useState(0.9);
-  const [isMuted, setIsMuted] = useState(false);
-  const [isLoop, setIsLoop] = useState(false);
-  const [playbackRate, setPlaybackRate] = useState<number>(1);
-  const [vizMode, setVizMode] = useState<"circular" | "bars" | "wave">("circular");
-  const [showQueue, setShowQueue] = useState(defaultShowQueue);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -136,7 +142,14 @@ export default function AudioPlayer({
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceCreatedRef = useRef(false);
   const wasPlayingRef = useRef(false);
-  const seekDraftRef = useRef<number | null>(null);
+
+  const selectTrackIndex = useCallback((nextIdx: number) => {
+    setCurrentIndex(nextIdx);
+    setCandidateIndex(0);
+    setCurrentTime(0);
+    setDisplayTime(0);
+    setDuration(0);
+  }, []);
 
   const ensureAudioGraph = useCallback(async () => {
     const audio = audioRef.current;
@@ -293,40 +306,29 @@ export default function AudioPlayer({
     audio.playbackRate = playbackRate;
   }, [volume, isMuted, isLoop, playbackRate]);
 
+  // 外部システム（HTMLAudioElement）のロード・自動再生のみを担当
   useEffect(() => {
     const audio = audioRef.current;
-    setCurrentTime(0);
-    setDisplayTime(0);
-    setDuration(0);
-    seekDraftRef.current = null;
-    if (!audio || !activeCandidate) {
-      setIsPlaying(false);
-      return;
-    }
+    if (!audio || !activeSrc) return;
     audio.load();
     if (wasPlayingRef.current) {
       ensureAudioGraph().then(() => audio.play().catch(() => setIsPlaying(false)));
     }
-  }, [currentTrack.slug, activeCandidate?.src, ensureAudioGraph]);
+  }, [currentTrack.slug, activeSrc, ensureAudioGraph]);
 
   // 再生中は rAF で滑らかに現在位置を更新（ドラッグ中は停止）
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio || !isPlaying || isSeeking) {
-      setDisplayTime(currentTime);
-      return;
-    }
-
+    if (!isPlaying || isSeeking) return;
     let rafId = 0;
     const tick = () => {
-      if (audioRef.current && !isSeeking) {
+      if (audioRef.current) {
         setDisplayTime(audioRef.current.currentTime);
       }
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [isPlaying, isSeeking, currentTime]);
+  }, [isPlaying, isSeeking]);
 
   const togglePlay = useCallback(async () => {
     const audio = audioRef.current;
@@ -366,13 +368,13 @@ export default function AudioPlayer({
           return;
         }
         wasPlayingRef.current = true;
-        setCurrentIndex(nextIdx);
+        selectTrackIndex(nextIdx);
         return;
       }
       const fallbackHref = dir === -1 ? prevHref : nextHref;
       if (fallbackHref) window.location.href = fallbackHref;
     },
-    [currentIndex, tracks, prevHref, nextHref],
+    [currentIndex, tracks, prevHref, nextHref, selectTrackIndex],
   );
 
   const handlePrev = useCallback(() => {
@@ -407,10 +409,7 @@ export default function AudioPlayer({
 
   const canGoPrev = tracks.length > 1 || Boolean(prevHref);
   const canGoNext = tracks.length > 1 || Boolean(nextHref);
-
-  const activeTime =
-    isSeeking && seekDraftRef.current !== null ? seekDraftRef.current : displayTime;
-
+  const activeTime = isSeeking ? displayTime : isPlaying ? displayTime : currentTime;
   const progressPct = duration > 0 ? Math.min(100, Math.max(0, (activeTime / duration) * 100)) : 0;
 
   const downloads = [
@@ -557,6 +556,7 @@ export default function AudioPlayer({
             {audioCandidates.map((c) => (
               <source key={c.format} src={c.src} type={c.type} />
             ))}
+            <track kind="captions" label="Captions" />
           </audio>
         )}
 
@@ -587,11 +587,10 @@ export default function AudioPlayer({
               className="absolute inset-0 z-20 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
               onPointerDown={() => {
                 setIsSeeking(true);
-                seekDraftRef.current = activeTime;
+                setDisplayTime(activeTime);
               }}
               onChange={(e) => {
                 const nextTime = (Number(e.target.value) / 1000) * duration;
-                seekDraftRef.current = nextTime;
                 setDisplayTime(nextTime);
               }}
               onPointerUp={(e) => {
@@ -601,15 +600,13 @@ export default function AudioPlayer({
                 }
                 setCurrentTime(nextTime);
                 setDisplayTime(nextTime);
-                seekDraftRef.current = null;
                 setIsSeeking(false);
               }}
               onPointerCancel={() => {
-                seekDraftRef.current = null;
+                setDisplayTime(currentTime);
                 setIsSeeking(false);
               }}
               onKeyUp={() => {
-                seekDraftRef.current = null;
                 setIsSeeking(false);
               }}
             />
@@ -760,6 +757,7 @@ export default function AudioPlayer({
           <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
             {tracks.map((t, idx) => {
               const active = t.slug === currentTrack.slug;
+              const customThumb = coverSlots?.[t.slug];
               return (
                 <button
                   key={t.slug}
@@ -770,7 +768,7 @@ export default function AudioPlayer({
                       return;
                     }
                     wasPlayingRef.current = true;
-                    setCurrentIndex(idx);
+                    selectTrackIndex(idx);
                   }}
                   className={`flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition ${
                     active
@@ -778,12 +776,12 @@ export default function AudioPlayer({
                       : `${styles.audioFgMuted} ${styles.audioQueueItem}`
                   }`}
                 >
-                  {t.coverUrl ? (
-                    <img
-                      src={t.coverUrl}
-                      alt={t.title}
-                      className={`${styles.audioQueueThumb} h-11 w-11 shrink-0 rounded-xl object-cover`}
-                    />
+                  {customThumb ? (
+                    <div
+                      className={`${styles.audioQueueThumb} h-11 w-11 shrink-0 overflow-hidden rounded-xl`}
+                    >
+                      {customThumb}
+                    </div>
                   ) : (
                     <div
                       className={`${styles.audioPillMuted} flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-mono text-[11px]`}

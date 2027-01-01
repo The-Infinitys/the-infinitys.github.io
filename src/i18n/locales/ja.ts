@@ -12,4 +12,7 @@ export const ja: Messages = {
     nextArticle: "次の記事へ",
     prevArticle: "前の記事へ",
   },
+  contact: {
+    description: "XまたはGitHubからご連絡ください。",
+  },
 };
