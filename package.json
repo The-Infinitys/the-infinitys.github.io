@@ -15,7 +15,7 @@
     "@astrojs/react": "^6.0.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "astro": "^7.5.5",
+    "astro": "^7.5.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "wrangler": "^4.177.0"

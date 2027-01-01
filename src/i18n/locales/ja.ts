@@ -1,4 +1,4 @@
-import { Messages } from "../types";
+import { type Messages } from "../types";
 export const ja: Messages = {
   home: {
     title: "The Infinity's",

@@ -1,55 +1,43 @@
 import { glob } from "astro/loaders";
-import { defineCollection, type SchemaContext } from "astro:content";
+import { defineCollection } from "astro:content";
 import { z } from "astro/zod";
 import path from "node:path";
 import fs from "node:fs";
-import os from "node:os";
-import crypto from "node:crypto";
 
-// 言語コードを制限なく受け入れる汎用スキーマ
 const localizedString = z
   .record(z.string(), z.string())
   .refine((obj) => Object.keys(obj).length > 0, {
     message: "少なくとも1つの言語を指定してください",
   });
 
-const AUDIO_CACHE_ROOT = path.join(".astro", "music-cache");
+const audioEntrySchema = z.string().trim().min(1).optional();
 
-function sha256(input: string | Buffer): string {
-  return crypto.createHash("sha256").update(input).digest("hex").slice(0, 12);
+function findCoverFile(dirPath: string): string | undefined {
+  if (!fs.existsSync(dirPath)) return undefined;
+  const files = fs.readdirSync(dirPath);
+  return files.find((f) => /^cover\.(png|jpe?g|webp|avif)$/i.test(f));
 }
 
-// --------------------------------------------------
-// 1. Articles コレクション
-// --------------------------------------------------
+function findAudioByExt(files: string[], exts: string[]): string | undefined {
+  for (const ext of exts) {
+    const found = files.find((f) => f.toLowerCase().endsWith(ext));
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function parseSimpleYamlMeta(filePath: string): Record<string, unknown> {
+  // 依存を増やさない最小パーサ。複雑なYAMLなら `yaml` パッケージの `parse()` に置換してください
+  const raw = fs.readFileSync(filePath, "utf-8");
+  // Astroのglobが内部でYAMLをパースできるなら、まずは自前ローダーでyamlを使うのが安全
+  return { _raw: raw };
+}
+
 const articles = defineCollection({
-  loader: {
-    name: "article-loader",
-    load: async (context) => {
-      await glob({
-        pattern: "**/[^_]*.mdx",
-        base: "./src/contents/articles",
-      }).load(context);
-
-      for (const [id, entry] of context.store.entries()) {
-        const relDir = path.dirname(id);
-        const dirPath = path.join("src/contents/articles", relDir);
-        const folderFiles = fs.existsSync(dirPath) ? fs.readdirSync(dirPath) : [];
-        const match = folderFiles.find((file) => file.startsWith("preview."));
-
-        if (match) {
-          const updatedData = await context.parseData({
-            id,
-            data: {
-              ...entry.data,
-              previewImage: `./${path.join(dirPath, match)}`,
-            },
-          });
-          context.store.set({ ...entry, data: updatedData });
-        }
-      }
-    },
-  },
+  loader: glob({
+    pattern: "**/[^_]*.mdx",
+    base: "./src/contents/articles",
+  }),
   schema: ({ image }) =>
     z.object({
       title: z.string(),
@@ -57,152 +45,107 @@ const articles = defineCollection({
     }),
 });
 
-// --------------------------------------------------
-// 2. Musics コレクション（スキーマと型を先に定義）
-// --------------------------------------------------
-const createMusicSchema = ({ image }: SchemaContext) =>
-  z.object({
-    title: localizedString,
-    description: localizedString.optional(),
-    bpm: z.number(),
-    key: z.string(),
-    coverImage: image().optional(),
-    audio: z
-      .object({
-        src: z.string().optional(),
-        mp3: z.string().optional(),
-        flac: z.string().optional(),
-      })
-      .optional(),
-  });
-
-type MusicData = z.infer<ReturnType<typeof createMusicSchema>>;
-
 const musics = defineCollection({
   loader: {
     name: "music-loader",
     load: async (context) => {
-      await glob({
-        pattern: "**/meta.yaml",
-        base: "./src/contents/musics",
-      }).load(context);
+      const { parse } = await import("yaml");
+      const baseDir = path.resolve("./src/contents/musics");
+      if (!fs.existsSync(baseDir)) return;
 
-      const hasFfmpeg = Bun.which("ffmpeg") !== null;
+      const entries: { id: string; dir: string; yamlPath: string }[] = [];
 
-      for (const [id, entry] of context.store.entries()) {
-        const relDir = path.dirname(id);
-        const srcDir = path.join("src/contents/musics", relDir);
-        const folderFiles = fs.existsSync(srcDir) ? fs.readdirSync(srcDir) : [];
-
-        const coverMatch = folderFiles.find((file) => file.startsWith("cover."));
-        const coverSrcPath = coverMatch ? path.join(srcDir, coverMatch) : undefined;
-        const audioMatch = folderFiles.find((file) => file.startsWith("audio."));
-
-        const cacheDir = path.join(AUDIO_CACHE_ROOT, relDir);
-
-        // まずは coverImage のみ解決（audio は存在確認後にセット）
-        const initialParsed = (await context.parseData({
-          id,
-          data: {
-            ...entry.data,
-            ...(coverSrcPath ? { coverImage: `./${coverSrcPath}` } : {}),
-            audio: undefined,
-          },
-        })) as unknown as MusicData;
-
-        const titles = initialParsed.title;
-        const trackTitle =
-          titles.en ?? Object.values(titles)[0] ?? path.basename(relDir);
-
-        let mp3CachePath: string | undefined;
-        let flacCachePath: string | undefined;
-        let hash: string | undefined;
-
-        if (audioMatch) {
-          const srcAudioPath = path.join(srcDir, audioMatch);
-          const srcBuf = fs.readFileSync(srcAudioPath);
-          const coverBuf = coverSrcPath ? fs.readFileSync(coverSrcPath) : Buffer.alloc(0);
-          const metaSig = JSON.stringify({
-            title: trackTitle,
-            bpm: initialParsed.bpm,
-            key: initialParsed.key,
-          });
-
-          hash = sha256(Buffer.concat([srcBuf, coverBuf, Buffer.from(metaSig)]));
-          mp3CachePath = path.join(cacheDir, `track.${hash}.mp3`);
-          flacCachePath = path.join(cacheDir, `track.${hash}.flac`);
-
-          const needConvert =
-            hasFfmpeg &&
-            (!fs.existsSync(mp3CachePath) || !fs.existsSync(flacCachePath));
-
-          if (needConvert) {
-            fs.mkdirSync(cacheDir, { recursive: true });
-
-            const metaArgs = [
-              "-metadata",
-              `title=${trackTitle}`,
-              "-metadata",
-              `TBPM=${initialParsed.bpm}`,
-              "-metadata",
-              `TKEY=${initialParsed.key}`,
-            ];
-
-            let tempCoverPng: string | undefined;
-            if (coverSrcPath) {
-              tempCoverPng = path.join(
-                os.tmpdir(),
-                `astro-cover-${Date.now()}-${Math.random().toString(36).slice(2)}.png`,
-              );
-              await Bun.$`ffmpeg -y -i ${coverSrcPath} ${tempCoverPng}`.quiet();
-            }
-
-            try {
-              if (tempCoverPng) {
-                await Promise.all([
-                  Bun.$`ffmpeg -y -i ${srcAudioPath} -i ${tempCoverPng} -map 0:a -map 1:v -c:a libmp3lame -b:a 320k -c:v mjpeg -id3v2_version 3 -metadata:s:v title="Album cover" -metadata:s:v comment="Cover (front)" ${metaArgs} ${mp3CachePath}`.quiet(),
-                  Bun.$`ffmpeg -y -i ${srcAudioPath} -i ${tempCoverPng} -map 0:a -map 1:v -c:a flac -c:v png -disposition:v attached_pic ${metaArgs} ${flacCachePath}`.quiet(),
-                ]);
-              } else {
-                await Promise.all([
-                  Bun.$`ffmpeg -y -i ${srcAudioPath} -c:a libmp3lame -b:a 320k ${metaArgs} ${mp3CachePath}`.quiet(),
-                  Bun.$`ffmpeg -y -i ${srcAudioPath} -c:a flac ${metaArgs} ${flacCachePath}`.quiet(),
-                ]);
-              }
-            } finally {
-              if (tempCoverPng && fs.existsSync(tempCoverPng)) {
-                fs.unlinkSync(tempCoverPng);
-              }
-            }
+      const walk = (dir: string) => {
+        for (const name of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, name.name);
+          if (name.isDirectory()) {
+            walk(full);
+          } else if (name.isFile() && name.name === "meta.yaml") {
+            const relDir = path.relative(baseDir, dir);
+            const id = relDir ? relDir.split(path.sep).join("/") : "root";
+            entries.push({ id, dir, yamlPath: full });
           }
         }
+      };
 
-        const mp3Exists = Boolean(mp3CachePath && fs.existsSync(mp3CachePath));
-        const flacExists = Boolean(flacCachePath && fs.existsSync(flacCachePath));
+      walk(baseDir);
+      context.store.clear();
 
-        const mp3Url =
-          mp3Exists && hash ? `/audio/${relDir}/track.${hash}.mp3` : undefined;
-        const flacUrl =
-          flacExists && hash ? `/audio/${relDir}/track.${hash}.flac` : undefined;
-        const preferredSrc = mp3Url ?? flacUrl;
+      for (const { id, dir, yamlPath } of entries) {
+        const yamlText = fs.readFileSync(yamlPath, "utf-8");
+        const meta = (parse(yamlText) ?? {}) as Record<string, unknown>;
+        const folderFiles = fs.readdirSync(dir);
 
-        const finalData: MusicData = {
-          ...initialParsed,
-          audio:
-            preferredSrc || mp3Url || flacUrl
-              ? {
-                  src: preferredSrc,
-                  mp3: mp3Url,
-                  flac: flacUrl,
-                }
-              : undefined,
+        const rawAudio = (meta.audio ?? {}) as {
+          src?: string;
+          mp3?: string;
+          flac?: string;
+          wav?: string;
         };
 
-        context.store.set({ ...entry, data: finalData });
+        const mp3File = rawAudio.mp3 ?? findAudioByExt(folderFiles, [".mp3"]);
+        const flacFile = rawAudio.flac ?? findAudioByExt(folderFiles, [".flac"]);
+        const wavFile = rawAudio.wav ?? findAudioByExt(folderFiles, [".wav"]);
+        const srcFile =
+          rawAudio.src ??
+          mp3File ??
+          flacFile ??
+          wavFile ??
+          findAudioByExt(folderFiles, [".ogg", ".m4a"]);
+
+        const audio = Object.fromEntries(
+          Object.entries({
+            src: srcFile ? `./${srcFile.replace(/^\.\//, "")}` : undefined,
+            mp3: mp3File ? `./${mp3File.replace(/^\.\//, "")}` : undefined,
+            flac: flacFile ? `./${flacFile.replace(/^\.\//, "")}` : undefined,
+            wav: wavFile ? `./${wavFile.replace(/^\.\//, "")}` : undefined,
+          }).filter(([, v]) => Boolean(v)),
+        );
+
+        const coverFile =
+          typeof meta.coverImage === "string"
+            ? meta.coverImage
+            : findCoverFile(dir);
+
+        // filePath を src/contents/musics/... に揃えることで image() の相対解決を通す
+        const relativeYamlPath = path.relative(process.cwd(), yamlPath);
+
+        const parsedData = await context.parseData({
+          id,
+          data: {
+            ...meta,
+            ...(coverFile
+              ? { coverImage: `./${coverFile.replace(/^\.\//, "")}` }
+              : {}),
+            ...(Object.keys(audio).length > 0 ? { audio } : {}),
+          },
+          filePath: relativeYamlPath,
+        });
+
+        context.store.set({
+          id,
+          data: parsedData,
+          filePath: relativeYamlPath,
+        });
       }
     },
   },
-  schema: createMusicSchema,
+  schema: ({ image }) =>
+    z.object({
+      title: localizedString,
+      description: localizedString.optional(),
+      bpm: z.number(),
+      key: z.string(),
+      coverImage: image().optional(),
+      audio: z
+        .object({
+          src: audioEntrySchema,
+          mp3: audioEntrySchema,
+          flac: audioEntrySchema,
+          wav: audioEntrySchema,
+        })
+        .optional(),
+    }),
 });
 
 export const collections = { articles, musics };

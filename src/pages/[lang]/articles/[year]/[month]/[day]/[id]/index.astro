@@ -2,7 +2,7 @@
 import { getTranslation } from "@/i18n/utils";
 import Layout from "@/layouts/Layout.astro";
 import {
-    EnrichedArticle,
+    type EnrichedArticle,
     getAllArticles,
 } from "@/pages/[lang]/articles/index.astro";
 import { Image } from "astro:assets";
@@ -52,82 +52,70 @@ const t = getTranslation(Astro.currentLocale).articles;
 
 <Layout title={article.data.title}>
     <div class="w-full flex justify-center py-16! px-6!">
-        <div
-            class="w-full max-w-5xl flex flex-col md:flex-row justify-center gap-12"
-        >
-            {
-                tocHeadings.length > 0 && (
-                    <aside class="w-full md:w-65 shrink-0 md:sticky md:top-[50vh] md:-translate-y-1/2 md:self-start max-md:mb-8!">
-                        <nav
-                            class="rounded-xl border p-6! max-h-[calc(100vh-2.25*var(--header-height))] overflow-y-auto backdrop-blur-md"
-                            style={{
-                                borderColor:
-                                    "color-mix(in srgb, var(--color-foreground), transparent 85%)",
-                                background:
-                                    "color-mix(in srgb, var(--color-foreground), transparent 96%)",
-                                boxShadow: "0 4px 30px rgba(0, 0, 0, 0.1)",
-                            }}
-                        >
-                            <ul class="space-y-3">
-                                {tocHeadings.map(
-                                    (heading: {
-                                        depth: number;
-                                        text: string;
-                                        slug: string;
-                                    }) => {
-                                        const indent =
-                                            heading.depth === 2
-                                                ? "pl-2!"
-                                                : heading.depth === 3
-                                                  ? "pl-4!"
-                                                  : "pl-0!";
-                                        return (
-                                            <li class={indent}>
-                                                <a
-                                                    href={`#${heading.slug}`}
-                                                    class="toc-link text-sm font-medium tracking-wide transition-all duration-300 block py-1! border-l-2 border-transparent pl-1! hover:border-accent"
-                                                >
-                                                    {heading.text}
-                                                </a>
-                                            </li>
-                                        );
-                                    },
-                                )}
-                            </ul>
-                        </nav>
-                    </aside>
-                )
-            }
+        <div class="w-full max-w-5xl flex flex-col md:flex-row justify-center gap-12">
+            {tocHeadings.length > 0 && (
+                <aside class="w-full md:w-65 shrink-0 md:sticky md:top-[50vh] md:-translate-y-1/2 md:self-start max-md:mb-8!">
+                    <nav
+                        class="rounded-xl border p-6! max-h-[calc(100vh-2.25*var(--header-height))] overflow-y-auto backdrop-blur-md"
+                        style={{
+                            borderColor:
+                                "color-mix(in srgb, var(--color-foreground), transparent 85%)",
+                            background:
+                                "color-mix(in srgb, var(--color-foreground), transparent 96%)",
+                            boxShadow: "0 4px 30px rgba(0, 0, 0, 0.1)",
+                        }}
+                    >
+                        <ul class="space-y-3">
+                            {tocHeadings.map(
+                                (heading: {
+                                    depth: number;
+                                    text: string;
+                                    slug: string;
+                                }) => {
+                                    const indent =
+                                        heading.depth === 2
+                                            ? "pl-2!"
+                                            : heading.depth === 3
+                                              ? "pl-4!"
+                                              : "pl-0!";
+                                    return (
+                                        <li class={indent}>
+                                            <a
+                                                href={`#${heading.slug}`}
+                                                class="toc-link text-sm font-medium tracking-wide transition-all duration-300 block py-1! border-l-2 border-transparent pl-1! hover:border-accent"
+                                            >
+                                                {heading.text}
+                                            </a>
+                                        </li>
+                                    );
+                                },
+                            )}
+                        </ul>
+                    </nav>
+                </aside>
+            )}
 
-            <article
-                class="w-full max-w-3xl bg-background/25 backdrop-blur-md rounded-md border border-accent/30 p-4!"
-            >
+            <article class="w-full max-w-3xl bg-background/25 backdrop-blur-md rounded-md border border-accent/30 p-4!">
                 <header style="margin-bottom: 3rem;">
-                    <p
-                        style="color: color-mix(in srgb, var(--color-foreground), transparent 40%); font-size: 0.9rem; letter-spacing: 0.05em;"
-                    >
-                        {article.computed.year}/{article.computed.month}/{
-                            article.computed.day
-                        } | Language: {article.computed.lang.toUpperCase()}
+                    <p style="color: color-mix(in srgb, var(--color-foreground), transparent 40%); font-size: 0.9rem; letter-spacing: 0.05em;">
+                        {article.computed.year}/{article.computed.month}/
+                        {article.computed.day} | Language:{" "}
+                        {article.computed.lang.toUpperCase()}
                     </p>
-                    <h1
-                        style="font-size: 2.75rem; margin: 0.75rem 0; font-weight: 800; tracking: -0.02em; color: var(--color-foreground);"
-                    >
+                    <h1 style="font-size: 2.75rem; margin: 0.75rem 0; font-weight: 800; tracking: -0.02em; color: var(--color-foreground);">
                         {article.data.title}
                     </h1>
                 </header>
 
-                {
-                    article.computed.previewImage && (
-                        <div style="margin-bottom: 3rem; border-radius: 12px; overflow: hidden; aspect-ratio: 16/9;">
-                            <Image
-                                src={article.computed.previewImage}
-                                alt={article.data.title}
-                                style="width: 100%; height: 100%; object-fit: cover;"
-                            />
-                        </div>
-                    )
-                }
+                {article.computed.previewImage && (
+                    <div style="margin-bottom: 3rem; border-radius: 12px; overflow: hidden; aspect-ratio: 16/9;">
+                        <Image
+                            src={article.computed.previewImage}
+                            alt={article.data.title}
+                            style="width: 100%; height: 100%; object-fit: cover;"
+                        />
+                    </div>
+                )}
 
                 <article
                     class:list={[
@@ -150,82 +138,78 @@ const t = getTranslation(Astro.currentLocale).articles;
                     }}
                 >
                     <div>
-                        {
-                            prevArticle && (
-                                <a
-                                    href={getArticleUrl(prevArticle)}
-                                    class="footer-nav-link group block rounded-xl border p-5! backdrop-blur-md transition-all duration-300 hover:scale-[1.01]"
+                        {prevArticle && (
+                            <a
+                                href={getArticleUrl(prevArticle)}
+                                class="footer-nav-link group block rounded-xl border p-5! backdrop-blur-md transition-all duration-300 hover:scale-[1.01]"
+                            >
+                                <span
+                                    class="text-xs font-semibold uppercase tracking-wider block mb-2!"
+                                    style={{
+                                        color: "color-mix(in srgb, var(--color-foreground), transparent 50%)",
+                                    }}
                                 >
-                                    <span
-                                        class="text-xs font-semibold uppercase tracking-wider block mb-2!"
-                                        style={{
-                                            color: "color-mix(in srgb, var(--color-foreground), transparent 50%)",
-                                        }}
-                                    >
-                                        ← {t.prevArticle}
-                                    </span>
-                                    <span class="nav-title text-sm font-medium text-accent duration-200 line-clamp-2">
-                                        {prevArticle.data.title}
-                                    </span>
-                                    <div class="image-wrapper aspect-video overflow-hidden">
-                                        {prevArticle.computed.previewImage ? (
-                                            <Image
-                                                src={
-                                                    prevArticle.computed
-                                                        .previewImage
-                                                }
-                                                alt={prevArticle.data.title}
-                                                class="h-full w-full object-cover"
-                                                loading="lazy"
-                                            />
-                                        ) : (
-                                            <div class="flex h-full items-center justify-center text-sm text-gray-400">
-                                                No Image
-                                            </div>
-                                        )}
-                                    </div>
-                                </a>
-                            )
-                        }
+                                    ← {t.prevArticle}
+                                </span>
+                                <span class="nav-title text-sm font-medium text-accent duration-200 line-clamp-2">
+                                    {prevArticle.data.title}
+                                </span>
+                                <div class="image-wrapper aspect-video overflow-hidden">
+                                    {prevArticle.computed.previewImage ? (
+                                        <Image
+                                            src={
+                                                prevArticle.computed
+                                                    .previewImage
+                                            }
+                                            alt={prevArticle.data.title}
+                                            class="h-full w-full object-cover"
+                                            loading="lazy"
+                                        />
+                                    ) : (
+                                        <div class="flex h-full items-center justify-center text-sm text-gray-400">
+                                            No Image
+                                        </div>
+                                    )}
+                                </div>
+                            </a>
+                        )}
                     </div>
                     <div class="text-right">
-                        {
-                            nextArticle && (
-                                <a
-                                    href={getArticleUrl(nextArticle)}
-                                    class="footer-nav-link group block rounded-xl border p-5! backdrop-blur-md transition-all duration-300 hover:scale-[1.01]"
+                        {nextArticle && (
+                            <a
+                                href={getArticleUrl(nextArticle)}
+                                class="footer-nav-link group block rounded-xl border p-5! backdrop-blur-md transition-all duration-300 hover:scale-[1.01]"
+                            >
+                                <span
+                                    class="text-xs font-semibold uppercase tracking-wider block mb-2!"
+                                    style={{
+                                        color: "color-mix(in srgb, var(--color-foreground), transparent 50%)",
+                                    }}
                                 >
-                                    <span
-                                        class="text-xs font-semibold uppercase tracking-wider block mb-2!"
-                                        style={{
-                                            color: "color-mix(in srgb, var(--color-foreground), transparent 50%)",
-                                        }}
-                                    >
-                                        {t.nextArticle} →
-                                    </span>
-                                    <span class="nav-title text-sm font-medium text-accent duration-200 line-clamp-2">
-                                        {nextArticle.data.title}
-                                    </span>
-                                    <div class="image-wrapper aspect-video overflow-hidden">
-                                        {nextArticle.computed.previewImage ? (
-                                            <Image
-                                                src={
-                                                    nextArticle.computed
-                                                        .previewImage
-                                                }
-                                                alt={nextArticle.data.title}
-                                                class="h-full w-full object-cover"
-                                                loading="lazy"
-                                            />
-                                        ) : (
-                                            <div class="flex h-full items-center justify-center text-sm text-gray-400">
-                                                No Image
-                                            </div>
-                                        )}
-                                    </div>
-                                </a>
-                            )
-                        }
+                                    {t.nextArticle} →
+                                </span>
+                                <span class="nav-title text-sm font-medium text-accent duration-200 line-clamp-2">
+                                    {nextArticle.data.title}
+                                </span>
+                                <div class="image-wrapper aspect-video overflow-hidden">
+                                    {nextArticle.computed.previewImage ? (
+                                        <Image
+                                            src={
+                                                nextArticle.computed
+                                                    .previewImage
+                                            }
+                                            alt={nextArticle.data.title}
+                                            class="h-full w-full object-cover"
+                                            loading="lazy"
+                                        />
+                                    ) : (
+                                        <div class="flex h-full items-center justify-center text-sm text-gray-400">
+                                            No Image
+                                        </div>
+                                    )}
+                                </div>
+                            </a>
+                        )}
                     </div>
                 </footer>
             </article>

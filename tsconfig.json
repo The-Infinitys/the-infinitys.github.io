@@ -1,4 +1,5 @@
 {
+  "extends": "astro/tsconfigs/strict",
   "include": [".astro/types.d.ts", "**/*", "./worker-configuration.d.ts"],
   "exclude": ["dist"],
   "compilerOptions": {
@@ -6,8 +7,9 @@
       "@/*": ["./src/*"]
     },
     "target": "ESNext",
-    "jsx": "react-jsx",
+    "module": "ESNext",
     "moduleResolution": "bundler",
+    "jsx": "react-jsx",
     "jsxImportSource": "react"
   }
 }
