@@ -17,10 +17,14 @@ const AUDIO_CONTENT_TYPES = new Map([
   [".ogg", "audio/ogg"],
   [".m4a", "audio/mp4"],
 ]);
-
+/**
+ * @param {string} srcRoot
+ * @param {string} distRoot
+ * @returns {void}
+ */
 function copyAudioFiles(srcRoot, distRoot) {
   if (!fs.existsSync(srcRoot)) return;
-
+  /** @param {string} dir */
   const walk = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const fullPath = path.join(dir, entry.name);

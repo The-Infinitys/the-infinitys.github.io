@@ -1,0 +1,92 @@
+.audioRoot {
+  color: var(--foreground);
+}
+.audioSurface {
+  background-color: color-mix(in srgb, var(--background) 86%, var(--foreground) 4%);
+  border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
+}
+.audioDivider {
+  border-color: color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+.audioFg {
+  color: var(--foreground);
+}
+.audioFgMuted {
+  color: color-mix(in srgb, var(--foreground) 66%, transparent);
+}
+.audioCoverShell {
+  background-color: color-mix(in srgb, var(--background) 76%, var(--foreground) 8%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+.audioUnavailableBanner {
+  background-color: color-mix(in srgb, var(--background) 84%, transparent);
+  color: color-mix(in srgb, var(--foreground) 82%, transparent);
+}
+.audioPillMuted {
+  background-color: color-mix(in srgb, var(--background) 72%, var(--foreground) 7%);
+  border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
+  color: color-mix(in srgb, var(--foreground) 86%, transparent);
+}
+.audioAccentText {
+  color: var(--accent);
+}
+.audioAccentPill {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--background) 78%);
+}
+.audioDlLink {
+  background-color: color-mix(in srgb, var(--background) 76%, var(--foreground) 6%);
+  border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent);
+  color: color-mix(in srgb, var(--foreground) 88%, transparent);
+}
+.audioDlLink:hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background-color: color-mix(in srgb, var(--accent) 10%, var(--background) 86%);
+}
+.audioSeekMask {
+  background-color: color-mix(in srgb, var(--background) 78%, var(--foreground) 14%);
+}
+.audioThumb {
+  background-color: var(--background);
+  border: 2px solid var(--background);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.audioIconBtn {
+  color: color-mix(in srgb, var(--foreground) 84%, transparent);
+}
+.audioIconBtn:hover {
+  background-color: color-mix(in srgb, var(--foreground) 10%, transparent);
+  color: var(--foreground);
+}
+.audioPlayBtn {
+  background-color: var(--foreground);
+  color: var(--background);
+}
+.audioRateActive {
+  background-color: var(--foreground);
+  color: var(--background);
+}
+.audioLoopBtn:global(.is-active) {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.audioVolume {
+  accent-color: var(--accent);
+}
+.audioQueueItem:hover {
+  background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+.audioQueueThumb {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent);
+}
+.audioQueueActive {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 22%, transparent),
+    color-mix(in srgb, var(--foreground) 6%, transparent)
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}

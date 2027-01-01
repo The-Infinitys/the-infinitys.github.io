@@ -103,9 +103,7 @@ const musics = defineCollection({
         );
 
         const coverFile =
-          typeof meta.coverImage === "string"
-            ? meta.coverImage
-            : findCoverFile(dir);
+          typeof meta.coverImage === "string" ? meta.coverImage : findCoverFile(dir);
 
         // filePath を src/contents/musics/... に揃えることで image() の相対解決を通す
         const relativeYamlPath = path.relative(process.cwd(), yamlPath);
@@ -114,9 +112,7 @@ const musics = defineCollection({
           id,
           data: {
             ...meta,
-            ...(coverFile
-              ? { coverImage: `./${coverFile.replace(/^\.\//, "")}` }
-              : {}),
+            ...(coverFile ? { coverImage: `./${coverFile.replace(/^\.\//, "")}` } : {}),
             ...(Object.keys(audio).length > 0 ? { audio } : {}),
           },
           filePath: relativeYamlPath,

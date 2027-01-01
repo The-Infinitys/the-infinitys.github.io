@@ -1,15 +1,27 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import styles from "./AudioPlayer.module.css";
+import {
+  PlayButton,
+  StopButton,
+  PreviousMusic,
+  NextMusic,
+  SkipToBack,
+  SkipToForward,
+} from "./AudioImages";
 
 export interface PlayerTrack {
   slug: string;
   title: string;
+  artist?: string;
   description?: string;
   date?: string;
   bpm?: number;
   key?: string;
   mp3?: string;
   flac?: string;
+  wav?: string;
   href?: string;
+  coverUrl?: string;
 }
 
 interface AudioPlayerProps {
@@ -18,8 +30,33 @@ interface AudioPlayerProps {
   prevHref?: string;
   nextHref?: string;
   seekStep?: number;
+  defaultShowQueue?: boolean;
   children?: React.ReactNode;
 }
+
+interface AudioCandidate {
+  format: "flac" | "mp3" | "wav";
+  src: string;
+  type: string;
+}
+
+const RATES = [0.5, 1, 1.5, 2] as const;
+
+const RAINBOW_STOPS: [number, string][] = [
+  [0, "#ff0000"],
+  [0.17, "#ff7f00"],
+  [0.33, "#ffff00"],
+  [0.5, "#00ff00"],
+  [0.67, "#00bfff"],
+  [0.83, "#4b0082"],
+  [1, "#ff00ff"],
+];
+
+const RAINBOW_LINEAR_CSS =
+  "linear-gradient(90deg, #ff0000, #ff7f00, #ffff00, #00ff00, #00bfff, #4b0082, #ff00ff)";
+
+const RAINBOW_CONIC_CSS =
+  "conic-gradient(#ff0000, #ff7f00, #ffff00, #00ff00, #00bfff, #4b0082, #ff00ff)";
 
 const formatTime = (sec: number): string => {
   if (!Number.isFinite(sec) || sec < 0) return "0:00";
@@ -28,12 +65,19 @@ const formatTime = (sec: number): string => {
   return `${m}:${String(s).padStart(2, "0")}`;
 };
 
+const applyRainbowStops = (grad: CanvasGradient) => {
+  for (const [offset, color] of RAINBOW_STOPS) {
+    grad.addColorStop(offset, color);
+  }
+};
+
 export default function AudioPlayer({
   initialTrack,
   playlist = [],
   prevHref,
   nextHref,
   seekStep = 10,
+  defaultShowQueue = true,
   children,
 }: AudioPlayerProps) {
   const tracks = useMemo(
@@ -52,25 +96,47 @@ export default function AudioPlayer({
   }, [initialTrack.slug, tracks]);
 
   const currentTrack = tracks[currentIndex] ?? initialTrack;
-  const audioSrc = currentTrack.mp3?.trim() || undefined;
-  const flacSrc = currentTrack.flac?.trim() || undefined;
-  const hasAudio = Boolean(audioSrc);
+
+  // 最優先: FLAC -> MP3 -> WAV
+  const audioCandidates = useMemo<AudioCandidate[]>(() => {
+    const list: AudioCandidate[] = [];
+    const flac = currentTrack.flac?.trim();
+    const mp3 = currentTrack.mp3?.trim();
+    const wav = currentTrack.wav?.trim();
+    if (flac) list.push({ format: "flac", src: flac, type: "audio/flac" });
+    if (mp3) list.push({ format: "mp3", src: mp3, type: "audio/mpeg" });
+    if (wav) list.push({ format: "wav", src: wav, type: "audio/wav" });
+    return list;
+  }, [currentTrack.flac, currentTrack.mp3, currentTrack.wav]);
+
+  const [candidateIndex, setCandidateIndex] = useState(0);
+
+  useEffect(() => {
+    setCandidateIndex(0);
+  }, [currentTrack.slug, audioCandidates]);
+
+  const activeCandidate = audioCandidates[candidateIndex] ?? audioCandidates[0];
+  const hasAudio = audioCandidates.length > 0;
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const [displayTime, setDisplayTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [isSeeking, setIsSeeking] = useState(false);
   const [volume, setVolume] = useState(0.9);
   const [isMuted, setIsMuted] = useState(false);
   const [isLoop, setIsLoop] = useState(false);
-  const [vizMode, setVizMode] = useState<"bars" | "wave">("bars");
-  const [showQueue, setShowQueue] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [vizMode, setVizMode] = useState<"circular" | "bars" | "wave">("circular");
+  const [showQueue, setShowQueue] = useState(defaultShowQueue);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceCreatedRef = useRef(false);
+  const wasPlayingRef = useRef(false);
+  const seekDraftRef = useRef<number | null>(null);
 
   const ensureAudioGraph = useCallback(async () => {
     const audio = audioRef.current;
@@ -80,8 +146,7 @@ export default function AudioPlayer({
       try {
         const AudioCtx =
           window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext })
-            .webkitAudioContext;
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         const ctx = new AudioCtx();
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 256;
@@ -95,7 +160,7 @@ export default function AudioPlayer({
         analyserRef.current = analyser;
         sourceCreatedRef.current = true;
       } catch {
-        // CORS制限等で失敗しても通常再生は継続する
+        // CORS等で失敗しても通常再生は継続
       }
     }
 
@@ -125,58 +190,90 @@ export default function AudioPlayer({
 
         if (ctx) {
           ctx.clearRect(0, 0, w, h);
+          const active = Boolean(analyser && audio && !audio.paused && !audio.ended);
 
-          if (analyser && audio && !audio.paused && !audio.ended) {
-            if (vizMode === "bars") {
-              const data = new Uint8Array(analyser.frequencyBinCount);
-              analyser.getByteFrequencyData(data);
-              const count = Math.min(data.length, 64);
-              const gap = w * 0.0045;
-              const barW = Math.max(2, (w - gap * (count - 1)) / count);
+          if (vizMode === "circular") {
+            const cx = w / 2;
+            const cy = h / 2;
+            const radius = Math.min(w, h) * 0.34;
+            const maxBar = Math.min(w, h) * 0.16;
+            const count = 96;
+            const data = active && analyser ? new Uint8Array(analyser.frequencyBinCount) : null;
+            if (active && analyser && data) analyser.getByteFrequencyData(data);
 
-              for (let i = 0; i < count; i++) {
-                const barH = Math.max(3, (data[i] / 255) * h * 0.9);
-                const x = i * (barW + gap);
-                const y = h - barH;
+            const ringGrad = ctx.createConicGradient(-Math.PI / 2, cx, cy);
+            applyRainbowStops(ringGrad);
 
-                const grad = ctx.createLinearGradient(0, y, 0, h);
-                grad.addColorStop(0, "#ff2e55");
-                grad.addColorStop(1, "#ff7847");
-                ctx.fillStyle = grad;
-                ctx.beginPath();
-                ctx.roundRect(x, y, barW, barH, 999);
-                ctx.fill();
-              }
-            } else {
-              const data = new Uint8Array(analyser.fftSize);
-              analyser.getByteTimeDomainData(data);
-              ctx.lineWidth = Math.max(2, w * 0.0024);
-              ctx.strokeStyle = "#ff3b5c";
+            ctx.save();
+            ctx.globalAlpha = active ? 0.34 : 0.16;
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+            ctx.strokeStyle = ringGrad;
+            ctx.lineWidth = Math.max(2, dpr * 2.5);
+            ctx.stroke();
+
+            for (let i = 0; i < count; i++) {
+              const ratio = i / count;
+              const angle = ratio * Math.PI * 2 - Math.PI / 2;
+              const bin = data ? data[i % data.length] / 255 : 0;
+              const len = active ? Math.max(3 * dpr, bin * maxBar) : 4 * dpr;
+              const hue = Math.round(ratio * 360);
+
+              const x1 = cx + Math.cos(angle) * (radius + 2 * dpr);
+              const y1 = cy + Math.sin(angle) * (radius + 2 * dpr);
+              const x2 = cx + Math.cos(angle) * (radius + 2 * dpr + len);
+              const y2 = cy + Math.sin(angle) * (radius + 2 * dpr + len);
+
               ctx.beginPath();
-
-              const slice = w / data.length;
-              for (let i = 0; i < data.length; i++) {
-                const y = ((data[i] / 128) * h) / 2;
-                const x = i * slice;
-                if (i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-              }
+              ctx.moveTo(x1, y1);
+              ctx.lineTo(x2, y2);
+              ctx.strokeStyle = `hsla(${hue}, 95%, 56%, ${active ? 0.42 : 0.18})`;
+              ctx.lineWidth = Math.max(2, radius * 0.045);
+              ctx.lineCap = "round";
               ctx.stroke();
             }
-          } else {
-            // アイドル時は YouTube らしい落ち着いたフラットライン
-            const count = 48;
-            const gap = w * 0.006;
+            ctx.restore();
+          } else if (vizMode === "bars") {
+            const count = 64;
+            const data = active && analyser ? new Uint8Array(analyser.frequencyBinCount) : null;
+            if (active && analyser && data) analyser.getByteFrequencyData(data);
+            const gap = w * 0.005;
             const barW = Math.max(2, (w - gap * (count - 1)) / count);
-            ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+
+            ctx.save();
+            ctx.globalAlpha = active ? 0.55 : 0.22;
             for (let i = 0; i < count; i++) {
-              const barH = 3;
+              const ratio = i / count;
+              const v = data ? data[i % data.length] / 255 : 0.05;
+              const barH = active ? Math.max(4 * dpr, v * h * 0.72) : 4 * dpr;
               const x = i * (barW + gap);
               const y = (h - barH) / 2;
+              const hue = Math.round(ratio * 360);
+              ctx.fillStyle = `hsl(${hue}, 95%, 56%)`;
               ctx.beginPath();
               ctx.roundRect(x, y, barW, barH, 999);
               ctx.fill();
             }
+            ctx.restore();
+          } else {
+            const data = active && analyser ? new Uint8Array(analyser.fftSize) : null;
+            if (active && analyser && data) analyser.getByteTimeDomainData(data);
+            const grad = ctx.createLinearGradient(0, 0, w, 0);
+            applyRainbowStops(grad);
+            ctx.save();
+            ctx.globalAlpha = active ? 0.55 : 0.25;
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = Math.max(2, dpr * 2.5);
+            ctx.beginPath();
+            const len = data ? data.length : 64;
+            for (let i = 0; i < len; i++) {
+              const x = (i / (len - 1)) * w;
+              const y = data ? ((data[i] / 128) * h) / 2 : h / 2;
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+            ctx.restore();
           }
         }
       }
@@ -193,32 +290,55 @@ export default function AudioPlayer({
     audio.volume = volume;
     audio.muted = isMuted;
     audio.loop = isLoop;
-  }, [volume, isMuted, isLoop]);
+    audio.playbackRate = playbackRate;
+  }, [volume, isMuted, isLoop, playbackRate]);
 
   useEffect(() => {
     const audio = audioRef.current;
     setCurrentTime(0);
+    setDisplayTime(0);
     setDuration(0);
-    if (!audio || !audioSrc) {
+    seekDraftRef.current = null;
+    if (!audio || !activeCandidate) {
       setIsPlaying(false);
       return;
     }
     audio.load();
-    if (isPlaying) {
-      ensureAudioGraph().then(() =>
-        audio.play().catch(() => setIsPlaying(false)),
-      );
+    if (wasPlayingRef.current) {
+      ensureAudioGraph().then(() => audio.play().catch(() => setIsPlaying(false)));
     }
-  }, [currentTrack.slug, audioSrc]);
+  }, [currentTrack.slug, activeCandidate?.src, ensureAudioGraph]);
+
+  // 再生中は rAF で滑らかに現在位置を更新（ドラッグ中は停止）
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !isPlaying || isSeeking) {
+      setDisplayTime(currentTime);
+      return;
+    }
+
+    let rafId = 0;
+    const tick = () => {
+      if (audioRef.current && !isSeeking) {
+        setDisplayTime(audioRef.current.currentTime);
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isPlaying, isSeeking, currentTime]);
 
   const togglePlay = useCallback(async () => {
     const audio = audioRef.current;
     if (!audio || !hasAudio) return;
     await ensureAudioGraph();
-
     if (audio.paused) {
-      await audio.play().catch(() => {});
+      wasPlayingRef.current = true;
+      await audio.play().catch(() => {
+        wasPlayingRef.current = false;
+      });
     } else {
+      wasPlayingRef.current = false;
       audio.pause();
     }
   }, [ensureAudioGraph, hasAudio]);
@@ -227,13 +347,32 @@ export default function AudioPlayer({
     (delta: number) => {
       const audio = audioRef.current;
       if (!audio || !hasAudio) return;
-      const max = Number.isFinite(audio.duration)
-        ? audio.duration
-        : audio.currentTime + delta;
-      audio.currentTime = Math.min(Math.max(0, audio.currentTime + delta), max);
-      setCurrentTime(audio.currentTime);
+      const max = Number.isFinite(audio.duration) ? audio.duration : audio.currentTime + delta;
+      const next = Math.min(Math.max(0, audio.currentTime + delta), max);
+      audio.currentTime = next;
+      setCurrentTime(next);
+      setDisplayTime(next);
     },
     [hasAudio],
+  );
+
+  const navigateTrack = useCallback(
+    (dir: -1 | 1) => {
+      if (tracks.length > 1) {
+        const nextIdx = (currentIndex + dir + tracks.length) % tracks.length;
+        const target = tracks[nextIdx];
+        if (target?.href) {
+          window.location.href = target.href;
+          return;
+        }
+        wasPlayingRef.current = true;
+        setCurrentIndex(nextIdx);
+        return;
+      }
+      const fallbackHref = dir === -1 ? prevHref : nextHref;
+      if (fallbackHref) window.location.href = fallbackHref;
+    },
+    [currentIndex, tracks, prevHref, nextHref],
   );
 
   const handlePrev = useCallback(() => {
@@ -241,34 +380,13 @@ export default function AudioPlayer({
     if (audio && audio.currentTime > 3) {
       audio.currentTime = 0;
       setCurrentTime(0);
+      setDisplayTime(0);
       return;
     }
-    if (tracks.length > 1) {
-      const prevIdx = (currentIndex - 1 + tracks.length) % tracks.length;
-      if (tracks[prevIdx]?.href) {
-        window.location.href = tracks[prevIdx].href;
-        return;
-      }
-      setCurrentIndex(prevIdx);
-      setIsPlaying(true);
-    } else if (prevHref) {
-      window.location.href = prevHref;
-    }
-  }, [currentIndex, tracks, prevHref]);
+    navigateTrack(-1);
+  }, [navigateTrack]);
 
-  const handleNext = useCallback(() => {
-    if (tracks.length > 1) {
-      const nextIdx = (currentIndex + 1) % tracks.length;
-      if (tracks[nextIdx]?.href) {
-        window.location.href = tracks[nextIdx].href;
-        return;
-      }
-      setCurrentIndex(nextIdx);
-      setIsPlaying(true);
-    } else if (nextHref) {
-      window.location.href = nextHref;
-    }
-  }, [currentIndex, tracks, nextHref]);
+  const handleNext = useCallback(() => navigateTrack(1), [navigateTrack]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -289,328 +407,359 @@ export default function AudioPlayer({
 
   const canGoPrev = tracks.length > 1 || Boolean(prevHref);
   const canGoNext = tracks.length > 1 || Boolean(nextHref);
-  const progressPct =
-    duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+
+  const activeTime =
+    isSeeking && seekDraftRef.current !== null ? seekDraftRef.current : displayTime;
+
+  const progressPct = duration > 0 ? Math.min(100, Math.max(0, (activeTime / duration) * 100)) : 0;
+
+  const downloads = [
+    currentTrack.flac && { label: "FLAC", href: currentTrack.flac, ext: "flac" },
+    currentTrack.mp3 && { label: "MP3", href: currentTrack.mp3, ext: "mp3" },
+    currentTrack.wav && { label: "WAV", href: currentTrack.wav, ext: "wav" },
+  ].filter(Boolean) as { label: string; href: string; ext: string }[];
+
+  const cycleVizMode = () =>
+    setVizMode((m) => (m === "circular" ? "bars" : m === "bars" ? "wave" : "circular"));
 
   return (
-    <div className="mx-auto w-full max-w-3xl overflow-hidden rounded-3xl border border-white/10 bg-[#0f0f11]/95 text-white shadow-[0_24px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl">
-      {/* Main Stage */}
-      <div className="p-6 sm:p-8">
-        <div className="flex flex-col items-center gap-7 sm:flex-row sm:items-end">
-          <div className="relative aspect-square w-48 shrink-0 overflow-hidden rounded-2xl bg-neutral-900 shadow-2xl ring-1 ring-white/15 sm:w-56">
+    <div
+      className={`${styles.audioRoot} grid h-full min-h-0 w-full gap-4 ${
+        showQueue && tracks.length > 1 ? "lg:grid-cols-[minmax(0,1fr)_310px]" : "grid-cols-1"
+      }`}
+    >
+      {/* メインプレイヤー（背景に薄くビジュアライザを敷く） */}
+      <section
+        className={`${styles.audioSurface} relative flex min-h-0 flex-col justify-between overflow-hidden rounded-3xl p-5 shadow-2xl backdrop-blur-2xl sm:p-7`}
+      >
+        <canvas
+          ref={canvasRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 h-full w-full opacity-80"
+        />
+
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center gap-5 sm:flex-row sm:items-center sm:gap-7">
+          <div
+            className={`${styles.audioCoverShell} relative aspect-square w-36 shrink-0 overflow-hidden rounded-2xl sm:w-48 md:w-56`}
+          >
             {children}
             {!hasAudio && (
-              <div className="absolute inset-x-0 bottom-0 bg-black/75 px-3 py-1.5 text-center text-[11px] font-medium text-neutral-300 backdrop-blur">
+              <div
+                className={`${styles.audioUnavailableBanner} absolute inset-x-0 bottom-0 px-2 py-1 text-center text-[11px] backdrop-blur`}
+              >
                 Audio Unavailable
               </div>
             )}
           </div>
 
           <div className="min-w-0 flex-1 text-center sm:text-left">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#ff2e55]/30 bg-[#ff2e55]/10 px-3 py-1 text-[11px] font-medium tracking-wide text-[#ff6b86]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#ff2e55]" />
-              <span>NOW PLAYING</span>
+            <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+              <span
+                className={`${styles.audioPillMuted} inline-flex items-center gap-2 rounded-full px-3 py-0.5 text-[11px] font-medium tracking-wider backdrop-blur`}
+              >
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ background: RAINBOW_CONIC_CSS }}
+                />
+                NOW PLAYING
+              </span>
+              {activeCandidate && (
+                <span
+                  className={`${styles.audioAccentPill} rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase`}
+                >
+                  SRC: {activeCandidate.format}
+                </span>
+              )}
             </div>
 
-            <h1 className="mt-3 truncate text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            <h1
+              className={`${styles.audioFg} mt-2 truncate text-2xl font-bold tracking-tight sm:text-3xl`}
+            >
               {currentTrack.title}
             </h1>
 
-            <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-xs text-neutral-400 sm:justify-start">
+            <div
+              className={`${styles.audioFgMuted} mt-1.5 flex flex-wrap items-center justify-center gap-2 text-xs sm:justify-start`}
+            >
               {currentTrack.date && <time className="font-mono">{currentTrack.date}</time>}
               {currentTrack.bpm && (
                 <>
                   <span>•</span>
-                  <span className="rounded bg-white/8 px-2 py-0.5 font-mono text-neutral-200">
-                    {currentTrack.bpm} BPM
-                  </span>
+                  <span className={`${styles.audioFg} font-mono`}>{currentTrack.bpm} BPM</span>
                 </>
               )}
               {currentTrack.key && (
                 <>
                   <span>•</span>
-                  <span className="rounded bg-white/8 px-2 py-0.5 font-mono text-neutral-200">
-                    {currentTrack.key}
-                  </span>
+                  <span className={`${styles.audioFg} font-mono`}>{currentTrack.key}</span>
                 </>
               )}
             </div>
 
             {currentTrack.description && (
-              <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-neutral-400">
+              <p className={`${styles.audioFgMuted} mt-2 line-clamp-2 text-sm`}>
                 {currentTrack.description}
               </p>
             )}
 
-            {/* Compact Download Pills */}
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-              {audioSrc ? (
-                <a
-                  href={audioSrc}
-                  download={`${currentTrack.slug}.mp3`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-neutral-200 no-underline transition hover:border-white/30 hover:bg-white/12"
-                >
-                  <span>↓</span>
-                  <span>MP3 320k</span>
-                </a>
-              ) : (
-                <span className="rounded-full border border-white/10 px-3 py-1 text-xs text-neutral-500">
-                  MP3 なし
-                </span>
-              )}
+            {downloads.length > 0 && (
+              <div className="mt-3.5 flex flex-wrap justify-center gap-2 sm:justify-start">
+                {downloads.map((dl) => (
+                  <a
+                    key={dl.ext}
+                    href={dl.href}
+                    download={`${currentTrack.slug}.${dl.ext}`}
+                    className={`${styles.audioDlLink} inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium no-underline backdrop-blur transition`}
+                  >
+                    <span>↓</span>
+                    <span>{dl.label}</span>
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
 
-              {flacSrc && (
-                <a
-                  href={flacSrc}
-                  download={`${currentTrack.slug}.flac`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#ff2e55]/35 bg-[#ff2e55]/10 px-3.5 py-1.5 text-xs font-medium text-[#ff8da1] no-underline transition hover:bg-[#ff2e55]/20"
-                >
-                  <span>↓</span>
-                  <span>FLAC Lossless</span>
-                </a>
-              )}
+        {hasAudio && activeCandidate && (
+          <audio
+            key={activeCandidate.src}
+            ref={audioRef}
+            crossOrigin="anonymous"
+            preload="metadata"
+            onPlay={() => {
+              wasPlayingRef.current = true;
+              setIsPlaying(true);
+            }}
+            onPause={() => setIsPlaying(false)}
+            onLoadedMetadata={() => {
+              if (audioRef.current && Number.isFinite(audioRef.current.duration)) {
+                setDuration(audioRef.current.duration);
+              }
+            }}
+            onTimeUpdate={() => {
+              if (!isSeeking && audioRef.current) {
+                setCurrentTime(audioRef.current.currentTime);
+              }
+            }}
+            onError={() => {
+              if (candidateIndex + 1 < audioCandidates.length) {
+                setCandidateIndex((i) => i + 1);
+              } else {
+                setIsPlaying(false);
+              }
+            }}
+            onEnded={() => {
+              if (isLoop) return;
+              setIsPlaying(false);
+              if (tracks.length > 1) handleNext();
+            }}
+          >
+            {audioCandidates.map((c) => (
+              <source key={c.format} src={c.src} type={c.type} />
+            ))}
+          </audio>
+        )}
+
+        {/* 固定レインボー + 未再生マスク（滑らか追従） */}
+        <div className={`${styles.audioDivider} relative z-10 mt-4 border-t pt-3`}>
+          <div className="group relative flex h-6 items-center select-none">
+            <div className="relative h-1.5 w-full overflow-hidden rounded-full transition-[height] duration-150 group-hover:h-2">
+              <div className="h-full w-full" style={{ background: RAINBOW_LINEAR_CSS }} />
+              <div
+                className={`${styles.audioSeekMask} pointer-events-none absolute inset-y-0 right-0`}
+                style={{ width: `${100 - progressPct}%` }}
+              />
             </div>
-          </div>
-        </div>
 
-        {/* Visualizer */}
-        <div className="mt-7 overflow-hidden rounded-2xl border border-white/8 bg-black/50 px-3 py-2.5">
-          <canvas ref={canvasRef} className="h-16 w-full" />
-        </div>
-      </div>
-
-      {audioSrc ? (
-        <audio
-          ref={audioRef}
-          src={audioSrc}
-          crossOrigin="anonymous"
-          preload="metadata"
-          onPlay={() => setIsPlaying(true)}
-          onPause={() => setIsPlaying(false)}
-          onLoadedMetadata={() => {
-            if (audioRef.current && Number.isFinite(audioRef.current.duration)) {
-              setDuration(audioRef.current.duration);
-            }
-          }}
-          onTimeUpdate={() => {
-            if (!isSeeking && audioRef.current) {
-              setCurrentTime(audioRef.current.currentTime);
-            }
-          }}
-          onEnded={() => {
-            if (isLoop) return;
-            setIsPlaying(false);
-            if (tracks.length > 1) {
-              handleNext();
-            }
-          }}
-        />
-      ) : null}
-
-      {/* YouTube-style Scrubber + Transport Bar */}
-      <div className="border-t border-white/10 bg-[#161619]/95 px-4 pb-5 pt-0 sm:px-6">
-        {/* Hover-expandable Seek Bar */}
-        <div className="group relative flex h-5 items-center">
-          <div className="h-1 w-full overflow-hidden rounded-full bg-white/15 transition-all group-hover:h-1.5">
             <div
-              className="h-full bg-[#ff2e55] transition-[width] duration-75"
-              style={{ width: `${progressPct}%` }}
+              className={`${styles.audioThumb} pointer-events-none absolute h-3.5 w-3.5 -translate-x-1/2 rounded-full shadow`}
+              style={{ left: `${progressPct}%` }}
             />
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={duration || 0}
-            step={0.05}
-            value={currentTime}
-            disabled={!hasAudio}
-            aria-label="Seek"
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
-            onChange={(e) => {
-              setIsSeeking(true);
-              setCurrentTime(Number(e.target.value));
-            }}
-            onMouseUp={(e) => {
-              if (audioRef.current) {
-                audioRef.current.currentTime = Number(
-                  (e.target as HTMLInputElement).value,
-                );
-              }
-              setIsSeeking(false);
-            }}
-            onTouchEnd={(e) => {
-              if (audioRef.current) {
-                audioRef.current.currentTime = Number(
-                  (e.target as HTMLInputElement).value,
-                );
-              }
-              setIsSeeking(false);
-            }}
-          />
-          <div
-            className="pointer-events-none absolute h-3.5 w-3.5 -translate-x-1/2 rounded-full bg-[#ff2e55] opacity-0 shadow transition-opacity group-hover:opacity-100"
-            style={{ left: `${progressPct}%` }}
-          />
-        </div>
-
-        {/* 3-Column Controls */}
-        <div className="mt-2 grid grid-cols-1 items-center gap-4 sm:grid-cols-3">
-          {/* Left: Transport + Time */}
-          <div className="flex items-center justify-center gap-1.5 sm:justify-start">
-            <button
-              type="button"
-              onClick={handlePrev}
-              disabled={!canGoPrev}
-              aria-label="Previous"
-              className="rounded-full p-2 text-neutral-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
-                <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" />
-              </svg>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => skip(-seekStep)}
-              disabled={!hasAudio}
-              title={`-${seekStep}s`}
-              className="rounded-full px-2 py-1 font-mono text-[11px] text-neutral-300 transition hover:bg-white/10 disabled:opacity-35"
-            >
-              -{seekStep}s
-            </button>
-
-            <button
-              type="button"
-              onClick={togglePlay}
-              disabled={!hasAudio}
-              aria-label={isPlaying ? "Pause" : "Play"}
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#0f0f11] shadow-md transition hover:scale-105 hover:bg-neutral-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {isPlaying ? (
-                <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
-                  <path d="M6 5h4v14H6zm8 0h4v14h-4z" />
-                </svg>
-              ) : (
-                <svg
-                  viewBox="0 0 24 24"
-                  className="h-5 w-5 translate-x-0.5 fill-current"
-                >
-                  <path d="M8 5v14l11-7z" />
-                </svg>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => skip(seekStep)}
-              disabled={!hasAudio}
-              title={`+${seekStep}s`}
-              className="rounded-full px-2 py-1 font-mono text-[11px] text-neutral-300 transition hover:bg-white/10 disabled:opacity-35"
-            >
-              +{seekStep}s
-            </button>
-
-            <button
-              type="button"
-              onClick={handleNext}
-              disabled={!canGoNext}
-              aria-label="Next"
-              className="rounded-full p-2 text-neutral-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
-                <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
-              </svg>
-            </button>
-
-            <span className="ml-2 font-mono text-xs text-neutral-400">
-              {formatTime(currentTime)} / {formatTime(duration)}
-            </span>
-          </div>
-
-          {/* Center: Subtle Status */}
-          <div className="hidden truncate text-center text-xs text-neutral-400 sm:block">
-            {currentTrack.title}
-          </div>
-
-          {/* Right: Loop / Viz / Volume / Queue */}
-          <div className="flex items-center justify-center gap-1.5 sm:justify-end">
-            <button
-              type="button"
-              onClick={() => setIsLoop((v) => !v)}
-              title="Loop"
-              className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
-                isLoop
-                  ? "bg-[#ff2e55]/20 text-[#ff6b86] ring-1 ring-[#ff2e55]/40"
-                  : "text-neutral-400 hover:bg-white/10 hover:text-neutral-200"
-              }`}
-            >
-              Loop
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setVizMode((m) => (m === "bars" ? "wave" : "bars"))}
-              title="Visualizer Mode"
-              className="rounded-full px-2.5 py-1 font-mono text-[11px] text-neutral-400 transition hover:bg-white/10 hover:text-neutral-200"
-            >
-              {vizMode.toUpperCase()}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsMuted((m) => !m)}
-              aria-label="Mute"
-              className="rounded-full p-2 text-neutral-300 transition hover:bg-white/10 hover:text-white"
-            >
-              {isMuted || volume === 0 ? (
-                <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current">
-                  <path d="M16.5 12l2.5 2.5-1.4 1.4-2.5-2.5-2.5 2.5-1.4-1.4 2.5-2.5-2.5-2.5 1.4-1.4 2.5 2.5 2.5-2.5 1.4 1.4L16.5 12zM4 9h4l5-5v16l-5-5H4V9z" />
-                </svg>
-              ) : (
-                <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current">
-                  <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
-                </svg>
-              )}
-            </button>
 
             <input
               type="range"
               min={0}
-              max={1}
-              step={0.01}
-              value={isMuted ? 0 : volume}
-              aria-label="Volume"
-              className="h-1 w-20 cursor-pointer accent-[#ff2e55]"
+              max={1000}
+              step={1}
+              value={duration > 0 ? Math.round((activeTime / duration) * 1000) : 0}
+              disabled={!hasAudio || duration <= 0}
+              aria-label="Seek"
+              className="absolute inset-0 z-20 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+              onPointerDown={() => {
+                setIsSeeking(true);
+                seekDraftRef.current = activeTime;
+              }}
               onChange={(e) => {
-                setIsMuted(false);
-                setVolume(Number(e.target.value));
+                const nextTime = (Number(e.target.value) / 1000) * duration;
+                seekDraftRef.current = nextTime;
+                setDisplayTime(nextTime);
+              }}
+              onPointerUp={(e) => {
+                const nextTime = (Number((e.target as HTMLInputElement).value) / 1000) * duration;
+                if (audioRef.current && Number.isFinite(nextTime)) {
+                  audioRef.current.currentTime = nextTime;
+                }
+                setCurrentTime(nextTime);
+                setDisplayTime(nextTime);
+                seekDraftRef.current = null;
+                setIsSeeking(false);
+              }}
+              onPointerCancel={() => {
+                seekDraftRef.current = null;
+                setIsSeeking(false);
+              }}
+              onKeyUp={() => {
+                seekDraftRef.current = null;
+                setIsSeeking(false);
               }}
             />
+          </div>
 
-            {tracks.length > 1 && (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setShowQueue((q) => !q)}
-                aria-expanded={showQueue}
-                className={`ml-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
-                  showQueue
-                    ? "bg-white/15 text-white"
-                    : "text-neutral-400 hover:bg-white/10 hover:text-neutral-200"
+                onClick={handlePrev}
+                disabled={!canGoPrev}
+                aria-label="Previous"
+                className={`${styles.audioIconBtn} rounded-full p-2 transition disabled:opacity-35`}
+              >
+                <PreviousMusic />
+              </button>
+              <button
+                type="button"
+                onClick={() => skip(-seekStep)}
+                disabled={!hasAudio}
+                aria-label={`-${seekStep}s`}
+                className={`${styles.audioIconBtn} ${styles.audioFgMuted} rounded-full p-2 transition disabled:opacity-35`}
+              >
+                <SkipToBack />
+              </button>
+              <button
+                type="button"
+                onClick={togglePlay}
+                disabled={!hasAudio}
+                aria-label={isPlaying ? "Pause" : "Play"}
+                className={`${styles.audioPlayBtn} flex h-11 w-11 items-center justify-center rounded-full shadow-lg transition hover:scale-105 disabled:opacity-40`}
+              >
+                {isPlaying ? <StopButton /> : <PlayButton />}
+              </button>
+              <button
+                type="button"
+                onClick={() => skip(seekStep)}
+                disabled={!hasAudio}
+                aria-label={`+${seekStep}s`}
+                className={`${styles.audioIconBtn} ${styles.audioFgMuted} rounded-full p-2 transition disabled:opacity-35`}
+              >
+                <SkipToForward />
+              </button>
+              <button
+                type="button"
+                onClick={handleNext}
+                disabled={!canGoNext}
+                aria-label="Next"
+                className={`${styles.audioIconBtn} rounded-full p-2 transition disabled:opacity-35`}
+              >
+                <NextMusic />
+              </button>
+
+              <span className={`${styles.audioFgMuted} ml-2 font-mono text-xs`}>
+                {formatTime(activeTime)} / {formatTime(duration)}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className={`${styles.audioPillMuted} hidden items-center gap-1 rounded-full p-1 sm:flex`}
+              >
+                {RATES.map((rate) => (
+                  <button
+                    key={rate}
+                    type="button"
+                    onClick={() => setPlaybackRate(rate)}
+                    className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] transition ${
+                      playbackRate === rate
+                        ? `${styles.audioRateActive} font-semibold`
+                        : `${styles.audioFgMuted} ${styles.audioIconBtn}`
+                    }`}
+                  >
+                    {rate}x
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={cycleVizMode}
+                className={`${styles.audioPillMuted} rounded-full px-3 py-1 font-mono text-[11px] transition`}
+              >
+                {vizMode.toUpperCase()}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsLoop((v) => !v)}
+                className={`${styles.audioLoopBtn} rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                  isLoop ? styles.isActive : `${styles.audioFgMuted} ${styles.audioIconBtn}`
                 }`}
               >
-                Queue ({tracks.length})
+                Loop
               </button>
-            )}
+
+              <button
+                type="button"
+                onClick={() => setIsMuted((m) => !m)}
+                aria-label="Mute"
+                className={`${styles.audioIconBtn} ${styles.audioFgMuted} rounded-full px-2.5 py-1 font-mono text-[11px] transition`}
+              >
+                {isMuted || volume === 0 ? "MUTE" : `${Math.round(volume * 100)}%`}
+              </button>
+
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={isMuted ? 0 : volume}
+                aria-label="Volume"
+                className={`${styles.audioVolume} h-1.5 w-20 cursor-pointer`}
+                onChange={(e) => {
+                  setIsMuted(false);
+                  setVolume(Number(e.target.value));
+                }}
+              />
+
+              {tracks.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setShowQueue((q) => !q)}
+                  className={`${styles.audioPillMuted} rounded-full px-3 py-1 text-[11px] transition`}
+                >
+                  List ({tracks.length})
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Collapsible Queue */}
+      {/* 他曲リスト */}
       {showQueue && tracks.length > 1 && (
-        <div className="border-t border-white/10 bg-[#0b0b0d] px-4 py-3 sm:px-6">
-          <div className="max-h-56 space-y-1 overflow-y-auto">
+        <aside
+          className={`${styles.audioSurface} flex min-h-0 flex-col overflow-hidden rounded-3xl p-4 backdrop-blur-2xl`}
+        >
+          <div className="mb-3 flex items-center justify-between px-1">
+            <h2
+              className={`${styles.audioAccentText} text-xs font-semibold uppercase tracking-[0.18em]`}
+            >
+              Other Tracks
+            </h2>
+            <span className={`${styles.audioFgMuted} font-mono text-[11px]`}>{tracks.length}</span>
+          </div>
+
+          <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
             {tracks.map((t, idx) => {
-              const active = idx === currentIndex;
+              const active = t.slug === currentTrack.slug;
               return (
                 <button
                   key={t.slug}
@@ -620,31 +769,41 @@ export default function AudioPlayer({
                       window.location.href = t.href;
                       return;
                     }
+                    wasPlayingRef.current = true;
                     setCurrentIndex(idx);
-                    setIsPlaying(true);
                   }}
-                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition ${
+                  className={`flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition ${
                     active
-                      ? "bg-[#ff2e55]/15 text-white ring-1 ring-[#ff2e55]/30"
-                      : "text-neutral-300 hover:bg-white/8"
+                      ? `${styles.audioQueueActive} ${styles.audioFg}`
+                      : `${styles.audioFgMuted} ${styles.audioQueueItem}`
                   }`}
                 >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="w-5 font-mono text-[11px] text-neutral-500">
-                      {active ? "▶" : idx + 1}
-                    </span>
-                    <span className="truncate font-medium">{t.title}</span>
-                  </div>
-                  {t.bpm && (
-                    <span className="ml-3 shrink-0 font-mono text-[11px] text-neutral-400">
-                      {t.bpm} BPM
-                    </span>
+                  {t.coverUrl ? (
+                    <img
+                      src={t.coverUrl}
+                      alt={t.title}
+                      className={`${styles.audioQueueThumb} h-11 w-11 shrink-0 rounded-xl object-cover`}
+                    />
+                  ) : (
+                    <div
+                      className={`${styles.audioPillMuted} flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-mono text-[11px]`}
+                    >
+                      {idx + 1}
+                    </div>
                   )}
+                  <div className="min-w-0 flex-1">
+                    <p className={`${styles.audioFg} truncate text-sm font-semibold`}>{t.title}</p>
+                    <p className={`${styles.audioFgMuted} truncate font-mono text-[11px]`}>
+                      {t.bpm ? `${t.bpm} BPM` : ""}
+                      {t.bpm && t.key ? " · " : ""}
+                      {t.key ?? ""}
+                    </p>
+                  </div>
                 </button>
               );
             })}
           </div>
-        </div>
+        </aside>
       )}
     </div>
   );

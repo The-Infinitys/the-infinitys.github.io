@@ -12,8 +12,18 @@ interface Props {
 
 const { track, playlist = [], prevHref, nextHref } = Astro.props;
 
-const mp3 = track.data.audio?.mp3?.trim() || undefined;
-const flac = track.data.audio?.flac?.trim() || undefined;
+const mp3 =
+    track.computed.audio?.mp3?.trim() ||
+    track.data.audio?.mp3?.trim() ||
+    undefined;
+const flac =
+    track.computed.audio?.flac?.trim() ||
+    track.data.audio?.flac?.trim() ||
+    undefined;
+const wav =
+    track.computed.audio?.wav?.trim() ||
+    track.data.audio?.wav?.trim() ||
+    undefined;
 
 const currentTrack: PlayerTrack = {
     slug: track.computed.slug,
@@ -24,25 +34,67 @@ const currentTrack: PlayerTrack = {
     key: track.data.key,
     mp3,
     flac,
+    wav,
+    coverUrl: track.computed.coverImage?.src,
 };
+
+const rainbowFrameStyle =
+    "background: linear-gradient(135deg, rgba(255,89,100,0.45), rgba(255,159,28,0.35), rgba(255,230,109,0.3), rgba(46,196,182,0.35), rgba(58,134,255,0.4), rgba(155,93,229,0.45), rgba(241,91,181,0.45));";
 ---
 
-<AudioPlayer
-    client:load
-    initialTrack={currentTrack}
-    playlist={playlist}
-    prevHref={prevHref}
-    nextHref={nextHref}
->
-    {track.computed.coverImage ? (
-        <Image
-            src={track.computed.coverImage}
-            alt={track.computed.title}
-            class="h-full w-full object-cover"
-        />
-    ) : (
-        <div class="flex h-full w-full items-center justify-center text-xs text-neutral-500">
-            No Cover
+<div class="music-player-shell h-full min-h-0 w-full">
+    <AudioPlayer
+        client:load
+        initialTrack={currentTrack}
+        playlist={playlist}
+        prevHref={prevHref}
+        nextHref={nextHref}
+    >
+        <div
+            class="relative h-full w-full overflow-hidden rounded-2xl p-[1.5px]"
+            style={rainbowFrameStyle}
+        >
+            <div class="music-cover-frame relative h-full w-full overflow-hidden rounded-[calc(1rem-1.5px)]">
+                {track.computed.coverImage ? (
+                    <Image
+                        src={track.computed.coverImage}
+                        alt={track.computed.title}
+                        class="h-full w-full object-cover"
+                    />
+                ) : (
+                    <div class="music-no-cover flex h-full w-full flex-col items-center justify-center gap-1 text-xs">
+                        <span
+                            class="h-2 w-2 rounded-full"
+                            style="background: var(--accent);"
+                        />
+                        <span>No Cover</span>
+                    </div>
+                )}
+            </div>
         </div>
-    )}
-</AudioPlayer>
+    </AudioPlayer>
+</div>
+
+<style>
+    .music-player-shell {
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+        border-radius: 1.5rem;
+    }
+
+    .music-cover-frame {
+        background-color: color-mix(
+            in srgb,
+            var(--background) 88%,
+            var(--foreground) 6%
+        );
+    }
+
+    .music-no-cover {
+        color: color-mix(in srgb, var(--foreground) 62%, transparent);
+        background: linear-gradient(
+            to bottom,
+            color-mix(in srgb, var(--background) 78%, var(--foreground) 12%),
+            color-mix(in srgb, var(--background) 95%, var(--foreground) 4%)
+        );
+    }
+</style>
