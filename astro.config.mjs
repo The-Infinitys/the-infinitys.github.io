@@ -147,7 +147,7 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss()],
   },
-  site: isProduction ? "https://the-infinitys.f5.si" : "http://localhost:4321",
+  site: isProduction ? "https://the-infinitys.here" : "http://localhost:4321",
   adapter: isProduction
     ? cloudflare({
         prerenderEnvironment: "node",
