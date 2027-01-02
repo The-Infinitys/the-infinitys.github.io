@@ -48,9 +48,22 @@ const getArticleUrl = (art: EnrichedArticle) => {
     return `/${lang}/articles/${year}/${month}/${day}/${slug}`;
 };
 const t = getTranslation(Astro.currentLocale).articles;
+const fallbackDescription = article.body
+    ? article.body
+          .replace(/[#*`>\-[\]()!]/g, "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 100) + "..."
+    : undefined;
+
+const articleDescription = article.data.description ?? fallbackDescription;
 ---
 
-<Layout title={article.data.title}>
+<Layout
+    title={article.data.title}
+    description={articleDescription}
+    image={article.computed.previewImage ?? undefined}
+>
     <div class="w-full flex justify-center py-16! px-6!">
         <div class="w-full max-w-5xl flex flex-col md:flex-row justify-center gap-12">
             {tocHeadings.length > 0 && (

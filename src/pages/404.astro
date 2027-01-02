@@ -5,17 +5,13 @@ import Layout from "@/layouts/Layout.astro";
 const t = getTranslation(Astro.currentLocale).notFound;
 ---
 
-<Layout>
+<Layout title="404 not found - The Infinity's">
     <head>
         <meta name="robots" content="noindex, follow" />
     </head>
 
-    <div
-        class="relative min-h-[calc(100vh-var(--header-height))] w-full flex flex-col items-center justify-center px-4 overflow-hidden"
-    >
-        <div
-            class="relative z-10 flex flex-col items-center text-center max-w-6xl mix-blend-screen select-none"
-        >
+    <div class="relative min-h-[calc(100vh-var(--header-height))] w-full flex flex-col items-center justify-center px-4 overflow-hidden">
+        <div class="relative z-10 flex flex-col items-center text-center max-w-6xl mix-blend-screen select-none">
             <style>
                 /* 1. 6色を滑らかにループさせるアニメーション */
                 @keyframes custom-gradient {
@@ -50,20 +46,14 @@ const t = getTranslation(Astro.currentLocale).notFound;
             </style>
 
             <!-- 修正後：Tailwindの gradient や via はすべて外してすっきりさせる -->
-            <h1
-                class="w-full font-orbitron text-8xl md:text-9xl italic tracking-tighter text-transparent bg-clip-text bg-[linear-gradient(to_right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)] bg-size-[400%_auto] animate-combined"
-            >
+            <h1 class="w-full font-orbitron text-8xl md:text-9xl italic tracking-tighter text-transparent bg-clip-text bg-[linear-gradient(to_right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)] bg-size-[400%_auto] animate-combined">
                 404
             </h1>
-            <h2
-                class="font-chakrapetch text-2xl md:text-3xl font-bold tracking-widest text-white mt-6 uppercase drop-shadow-[0_0_10px_rgba(255,255,255,0.2)]"
-            >
+            <h2 class="font-chakrapetch text-2xl md:text-3xl font-bold tracking-widest text-white mt-6 uppercase drop-shadow-[0_0_10px_rgba(255,255,255,0.2)]">
                 NOT FOUND
             </h2>
 
-            <p
-                class="font-chakrapetch text-sm md:text-base text-gray-400 mt-6 leading-relaxed max-w-sm"
-            >
+            <p class="font-chakrapetch text-sm md:text-base text-gray-400 mt-6 leading-relaxed max-w-sm">
                 {t.message}
             </p>
             <a

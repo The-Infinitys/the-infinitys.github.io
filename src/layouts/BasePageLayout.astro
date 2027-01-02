@@ -1,32 +1,30 @@
 ---
+import type { ComponentProps } from "astro/types";
 import Layout from "@/layouts/Layout.astro";
 
-interface Props {
-    // titleは必須ではなく、オプショナル（?）にしておきます
-    title?: string;
-}
+// Layout.astro の Props（title, description, image, type など）をそのまま継承
+type Props = ComponentProps<typeof Layout>;
 
-const { title } = Astro.props;
+const { title, description, image, type, class: className } = Astro.props;
 
-// 💡 ページ側から slot="title" が送られてきているかチェックする
 const hasCustomTitle = Astro.slots.has("title");
 ---
 
-<Layout class="snap-mandatory snap-y">
-    <div
-        class="min-h-[calc(100vh-var(--header-height))] w-full flex flex-col items-center justify-center snap-start relative overflow-hidden"
-    >
+<Layout
+    title={`The-Infinity's - ${title}`}
+    description={description}
+    image={image}
+    type={type}
+    class:list={["snap-mandatory snap-y", className]}
+>
+    <div class="min-h-[calc(100vh-var(--header-height))] w-full flex flex-col items-center justify-center snap-start relative overflow-hidden">
         <!-- 背景用スロット -->
-        <div
-            class="absolute inset-0 z-0 flex items-center justify-center pointer-events-none"
-        >
+        <div class="absolute inset-0 z-0 flex items-center justify-center pointer-events-none">
             <slot name="first-view" />
         </div>
 
         <!-- メイン要素エリア（ヘッダーの高さを考慮した位置調整） -->
-        <div
-            class="z-10 relative flex flex-col items-center justify-center translate-y-[calc(-0.5*var(--header-height))]"
-        >
+        <div class="z-10 relative flex flex-col items-center justify-center translate-y-[calc(-0.5*var(--header-height))]">
             {
                 // 1. カスタムスロットがある場合は、それをそのまま展開
                 hasCustomTitle ? (
@@ -42,9 +40,7 @@ const hasCustomTitle = Astro.slots.has("title");
     </div>
 
     <!-- 2枚目：詳細コンテンツエリア -->
-    <div
-        class="min-h-screen w-full flex flex-col items-center justify-center bg-background/10 backdrop-blur-md snap-start"
-    >
+    <div class="min-h-screen w-full flex flex-col items-center justify-center bg-background/10 backdrop-blur-md snap-start">
         <slot />
     </div>
 </Layout>

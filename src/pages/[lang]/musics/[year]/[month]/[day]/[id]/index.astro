@@ -55,7 +55,11 @@ const { track, playlist, prevTrack, nextTrack } = Astro.props as {
 const lang = Astro.params.lang ?? Astro.currentLocale ?? "en";
 ---
 
-<Layout title={track.computed.title}>
+<Layout
+    title={track.computed.title}
+    description={track.computed.description}
+    image={track.computed.coverImage ?? undefined}
+>
     <div
         class="music-detail-shell relative mx-auto flex w-full max-w-7xl flex-col overflow-hidden px-4 py-3 sm:px-6 sm:py-4"
         style="height: calc(100dvh - var(--header-height, 4rem));"

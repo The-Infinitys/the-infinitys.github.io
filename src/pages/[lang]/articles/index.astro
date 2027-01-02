@@ -77,40 +77,36 @@ const articles = allArticles.filter((a) => a.computed.lang === currentLocale);
 
 <BasePageLayout title="Articles">
     <h1 class="text-2xl font-bold">All Articles</h1>
-    <div
-        class="p-4! article-grid mt-8 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-8"
-    >
-        {
-            articles.map((article) => (
-                <a
-                    href={article.computed.url}
-                    class="block overflow-hidden rounded-lg border border-gray-100 text-inherit no-underline"
-                >
-                    <div class="image-wrapper aspect-video overflow-hidden">
-                        {article.computed.previewImage ? (
-                            <Image
-                                src={article.computed.previewImage}
-                                alt={article.data.title}
-                                class="h-full w-full object-cover"
-                                loading="lazy"
-                            />
-                        ) : (
-                            <div class="flex h-full items-center justify-center text-sm text-gray-400">
-                                No Image
-                            </div>
-                        )}
-                    </div>
-                    <div class="p-4!">
-                        <time class="text-xs text-foreground/70">
-                            {article.computed.year}/{article.computed.month}/
-                            {article.computed.day}
-                        </time>
-                        <h2 class="m-0 mt-2 text-xl font-bold">
-                            {article.data.title}
-                        </h2>
-                    </div>
-                </a>
-            ))
-        }
+    <div class="p-4! article-grid mt-8 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-8">
+        {articles.map((article) => (
+            <a
+                href={article.computed.url}
+                class="block overflow-hidden rounded-lg border border-gray-100 text-inherit no-underline"
+            >
+                <div class="image-wrapper aspect-video overflow-hidden">
+                    {article.computed.previewImage ? (
+                        <Image
+                            src={article.computed.previewImage}
+                            alt={article.data.title}
+                            class="h-full w-full object-cover"
+                            loading="lazy"
+                        />
+                    ) : (
+                        <div class="flex h-full items-center justify-center text-sm text-gray-400">
+                            No Image
+                        </div>
+                    )}
+                </div>
+                <div class="p-4!">
+                    <time class="text-xs text-foreground/70">
+                        {article.computed.year}/{article.computed.month}/
+                        {article.computed.day}
+                    </time>
+                    <h2 class="m-0 mt-2 text-xl font-bold">
+                        {article.data.title}
+                    </h2>
+                </div>
+            </a>
+        ))}
     </div>
 </BasePageLayout>

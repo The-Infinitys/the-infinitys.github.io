@@ -34,6 +34,7 @@ const articles = defineCollection({
   schema: ({ image }) =>
     z.object({
       title: z.string(),
+      description: z.string().optional(),
       previewImage: image().optional(),
     }),
 });

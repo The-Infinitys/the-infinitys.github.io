@@ -11,36 +11,36 @@ import ConnectingLoader from "@/components/ConnectingLoader.astro";
 interface Props {
     title?: string;
     description?: string;
+    image?: string | ImageMetadata;
+    type?: "website" | "article";
     class?: string;
 }
 
 const {
     title = "The Infinity's",
     description = "The Infinity's official website",
+    image = "/ogp.jpg",
+    type = "website",
     class: className,
 } = Astro.props;
+
+// 💡 Astro.site と現在のパス（Astro.url.pathname）から絶対URLを自動生成
+const canonicalURL = new URL(Astro.url.pathname, Astro.site);
+const imagePath = typeof image === "string" ? image : image.src;
+const ogImageURL = new URL(imagePath, Astro.site);
+const siteName = "The Infinity's";
 
 const lang = Astro.currentLocale || "en";
 const today = new Date();
 const currentYear = today.getFullYear();
-
-// 今年の1月1日のタイムスタンプを取得
 const startOfYear = new Date(currentYear, 0, 1);
-
-// 1月1日から今日までの経過ミリ秒を日数を変換（1日 = 86,400,000ミリ秒）
 const diffInMs = today.getTime() - startOfYear.getTime();
 const passedDays = Math.floor(diffInMs / (1000 * 60 * 60 * 24));
-
-// 💡 閏年（366日）か平年（365日）かを自動判定
 const isLeapYear =
     (currentYear % 4 === 0 && currentYear % 100 !== 0) ||
     currentYear % 400 === 0;
 const totalDaysInYear = isLeapYear ? 366 : 365;
-
-// 1年が何％終わったかを計算 (0.0 〜 1.0)
 const yearProgress = passedDays / totalDaysInYear;
-
-// 💡 進行度を色相（0〜360度）に変換
 const hue = Math.floor(yearProgress * 360);
 ---
 
@@ -59,7 +59,6 @@ const hue = Math.floor(yearProgress * 360);
                 dataLayer.push(arguments);
             }
             gtag("js", new Date());
-
             gtag("config", "G-6F5Z0EB6JE");
 
             const now = new Date();
@@ -77,13 +76,30 @@ const hue = Math.floor(yearProgress * 360);
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width" />
         <ClientRouter />
+        <title>{title}</title>
         <meta name="description" content={description} />
+        <link rel="canonical" href={canonicalURL} />
+
+        <!-- OGP (Open Graph Protocol) -->
+        <meta property="og:site_name" content={siteName} />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:url" content={canonicalURL} />
+        <meta property="og:type" content={type} />
+        <meta property="og:image" content={ogImageURL} />
+
+        <!-- X (Twitter) Card -->
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={title} />
+        <meta name="twitter:description" content={description} />
+        <meta name="twitter:image" content={ogImageURL} />
+
         <Font cssVariable="--font-orbitron" />
         <Font cssVariable="--font-chakrapetch" />
         <Font cssVariable="--font-ibm-plex-sans-jp" />
-        <title>{title}</title>
     </head>
     <body class={className}>
+        <!-- 以下同じ -->
         <Background />
         <Header />
         <main>
