@@ -53,10 +53,11 @@ const { track, playlist, prevTrack, nextTrack } = Astro.props as {
 };
 
 const lang = Astro.params.lang ?? Astro.currentLocale ?? "en";
+const layoutTitle = `The Infinity's Article - ${track.computed.title}`;
 ---
 
 <Layout
-    title={track.computed.title}
+    title={layoutTitle}
     description={track.computed.description}
     image={track.computed.coverImage ?? undefined}
 >

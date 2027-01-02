@@ -57,10 +57,11 @@ const fallbackDescription = article.body
     : undefined;
 
 const articleDescription = article.data.description ?? fallbackDescription;
+const layoutTitle = `The Infinity's Article - ${article.data.title}`;
 ---
 
 <Layout
-    title={article.data.title}
+    title={layoutTitle}
     description={articleDescription}
     image={article.computed.previewImage ?? undefined}
 >

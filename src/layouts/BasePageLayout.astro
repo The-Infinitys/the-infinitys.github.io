@@ -8,7 +8,7 @@ type Props = ComponentProps<typeof Layout>;
 const { title, description, image, type, class: className } = Astro.props;
 
 const hasCustomTitle = Astro.slots.has("title");
-const layoutTitle = title ? `The　Infinity's - ${title}` : "The Infinity's";
+const layoutTitle = title ? `The Infinity's - ${title}` : "The Infinity's";
 ---
 
 <Layout
